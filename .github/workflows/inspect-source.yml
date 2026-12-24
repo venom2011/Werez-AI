@@ -53,10 +53,10 @@ jobs:
           cp -a "$PROJECT_DIR/app/src/main" report/source/app-main
           cp -a "$PROJECT_DIR/lib/src/main" report/source/lib-main
           cp "$PROJECT_DIR/app/build.gradle.kts" "$PROJECT_DIR/lib/build.gradle.kts" "$PROJECT_DIR/settings.gradle.kts" report/source/ 2>/dev/null || true
-          cp "$LLAMA_ROOT/tools/mtmd/mtmd-cli.cpp" report/llama-mtmd/ 2>/dev/null || true
           cp "$PROJECT_DIR/gradle/libs.versions.toml" report/source/ 2>/dev/null || true
           cp source/WerezAI_Complete_Project/README_WEREZAI_RU.md report/source/ 2>/dev/null || true
           LLAMA_ROOT="$(realpath "$PROJECT_DIR/../..")"
+          cp "$LLAMA_ROOT/tools/mtmd/mtmd-cli.cpp" report/llama-mtmd/ 2>/dev/null || true
           mkdir -p report/llama-mtmd
           for f in tools/mtmd/mtmd.h tools/mtmd/mtmd-helper.h tools/mtmd/CMakeLists.txt tools/mtmd/mtmd-cli.cpp tools/mtmd/mtmd.cpp tools/mtmd/mtmd-helper.cpp tools/mtmd/mtmd-cli.cpp tools/mtmd/models/qwen2vl.cpp common/chat.h common/chat.cpp common/common.h common/common.cpp; do
             if [ -f "$LLAMA_ROOT/$f" ]; then
