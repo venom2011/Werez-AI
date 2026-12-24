@@ -61,7 +61,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          MODEL_URL="https://huggingface.co/QuantFactory/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/b0f58c83950dd1e9a0a9b3979a14cc360fbf5a59/Qwen2.5-7B-Instruct-abliterated-v2.Q3_K_S.gguf"
+          MODEL_URL="https://huggingface.co/QuantFactory/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen2.5-7B-Instruct-abliterated-v2.Q3_K_S.gguf"
           curl -L --fail --retry 5 --retry-all-errors --progress-bar "$MODEL_URL" -o "$PROJECT_DIR/app/src/main/assets/WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf"
           MODEL_BYTES="$(stat -c%s "$PROJECT_DIR/app/src/main/assets/WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf")"
           test "$MODEL_BYTES" -gt 3000000000
