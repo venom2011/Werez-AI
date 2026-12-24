@@ -96,20 +96,6 @@ class MainActivity : AppCompatActivity() {
         settingsButton.setOnClickListener { settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         findViewById<View>(R.id.close_settings).setOnClickListener { settingsPanel.visibility = View.GONE }
         findViewById<View>(R.id.close_chat_list).setOnClickListener { chatListPanel.visibility = View.GONE }
-        findViewById<View>(R.id.telegram_setup).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/BotFather")))
-        }
-        findViewById<View>(R.id.telegram_personal_setup).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://my.telegram.org/apps")))
-        }
-        findViewById<View>(R.id.github_setup).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens")))
-        }
-
-        findViewById<View>(R.id.telegram_setup).setOnLongClickListener {
-            showSecretDialog("Токен Telegram-бота", "Вставь токен от BotFather. Он будет зашифрован на устройстве.", "telegram_bot_token")
-            true
-        }
         findViewById<View>(R.id.telegram_setup).setOnClickListener { AuthManager.connectTelegramBot(this) }
         findViewById<View>(R.id.telegram_personal_setup).setOnClickListener { AuthManager.configureTelegramPersonal(this) }
         findViewById<View>(R.id.github_setup).setOnClickListener { AuthManager.connectGitHub(this) }
