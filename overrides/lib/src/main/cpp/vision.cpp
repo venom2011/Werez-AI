@@ -123,7 +123,7 @@ Java_com_arm_aichat_internal_VisionBridge_analyzeImage(
         }
 
         const llama_vocab * vocab = llama_model_get_vocab(model);
-        for (int i = 0; i < 256; ++i) {
+        for (int i = 0; i < 768; ++i) {
             const llama_token token = common_sampler_sample(sampler, context, -1);
             common_sampler_accept(sampler, token, true);
             if (llama_vocab_is_eog(vocab, token)) break;
