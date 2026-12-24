@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "WerezAI_Complete_Project.zip"
+      - "overrides/**"
       - ".github/workflows/build-apk.yml"
 
 permissions:
@@ -32,14 +33,53 @@ jobs:
           test -n "$PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           sed -i 's|^set(LLAMA_SRC .*|set(LLAMA_SRC "${CMAKE_CURRENT_LIST_DIR}/../../../../")|' "$PROJECT_DIR/lib/src/main/cpp/CMakeLists.txt"
+          mkdir -p "$PROJECT_DIR/app/src/main/assets"
+          cp "$GITHUB_WORKSPACE/overrides/app/src/main/java/com/example/llama/MainActivity.kt" "$PROJECT_DIR/app/src/main/java/com/example/llama/MainActivity.kt"
+          cp "$GITHUB_WORKSPACE/overrides/app/src/main/res/layout/activity_main.xml" "$PROJECT_DIR/app/src/main/res/layout/activity_main.xml"
+          python3 - <<'PY'
+          from pathlib import Path
+          app = Path("$PROJECT_DIR/app/build.gradle.kts")
+          text = app.read_text()
+          text = text.replace('    namespace = "com.example.llama"', '    namespace = "com.example.llama"\n\n    androidResources { noCompress += "gguf" }')
+          text = text.replace('applicationId = "com.example.llama.aichat"', 'applicationId = "com.werez.ai"')
+          text = text.replace('versionName = "1.0"', 'versionName = "2.0"')
+          app.write_text(text)
+          lib = Path("$PROJECT_DIR/lib/build.gradle.kts")
+          libtext = lib.read_text().replace('abiFilters += listOf("arm64-v8a", "x86_64")', 'abiFilters += listOf("arm64-v8a")')
+          lib.write_text(libtext)
+          native = Path("$PROJECT_DIR/lib/src/main/cpp/ai_chat.cpp")
+          ntext = native.read_text().replace('DEFAULT_CONTEXT_SIZE    = 8192', 'DEFAULT_CONTEXT_SIZE    = 4096').replace('BATCH_SIZE              = 512', 'BATCH_SIZE              = 256')
+          native.write_text(ntext)
+          strings = Path("$PROJECT_DIR/app/src/main/res/values/strings.xml")
+          if strings.exists():
+              s = strings.read_text().replace('AI Chat Sample', 'Werez AI').replace('AI Chat', 'Werez AI')
+              strings.write_text(s)
+          PY
+      - name: Download bundled Qwen model
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODEL_URL="https://huggingface.co/QuantFactory/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/b0f58c83950dd1e9a0a9b3979a14cc360fbf5a59/Qwen2.5-7B-Instruct-abliterated-v2.Q3_K_S.gguf"
+          curl -L --fail --retry 5 --retry-all-errors --progress-bar "$MODEL_URL" -o "$PROJECT_DIR/app/src/main/assets/WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf"
+          MODEL_BYTES="$(stat -c%s "$PROJECT_DIR/app/src/main/assets/WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf")"
+          test "$MODEL_BYTES" -gt 3000000000
+          test "$MODEL_BYTES" -lt 4000000000
+          echo "Bundled model size: $MODEL_BYTES bytes"
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
+          APK="$(find app/build/outputs/apk/debug -name '*.apk' -type f -print -quit)"
+          APK_BYTES="$(stat -c%s "$APK")"
+          echo "APK_BYTES=$APK_BYTES" >> "$GITHUB_ENV"
+          test "$APK_BYTES" -lt 4000000000
+          unzip -t "$APK" >/dev/null
+          unzip -l "$APK" | grep -E 'WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf'
       - uses: actions/upload-artifact@v4
         with:
           name: WerezAI-debug-APK
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+          compression-level: 0
