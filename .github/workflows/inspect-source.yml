@@ -57,7 +57,7 @@ jobs:
           cp source/WerezAI_Complete_Project/README_WEREZAI_RU.md report/source/ 2>/dev/null || true
           LLAMA_ROOT="$(realpath "$PROJECT_DIR/../..")"
           mkdir -p report/llama-mtmd
-          for f in tools/mtmd/mtmd.h tools/mtmd/mtmd-helper.h tools/mtmd/CMakeLists.txt tools/mtmd/models/qwen2vl.cpp common/chat.h common/chat.cpp common/common.h common/common.cpp; do
+          for f in tools/mtmd/mtmd.h tools/mtmd/mtmd-helper.h tools/mtmd/CMakeLists.txt tools/mtmd/mtmd-cli.cpp tools/mtmd/mtmd.cpp tools/mtmd/mtmd-helper.cpp tools/mtmd/models/qwen2vl.cpp common/chat.h common/chat.cpp common/common.h common/common.cpp; do
             if [ -f "$LLAMA_ROOT/$f" ]; then
               mkdir -p "report/llama-mtmd/$(dirname "$f")"
               cp "$LLAMA_ROOT/$f" "report/llama-mtmd/$f"
