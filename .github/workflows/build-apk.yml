@@ -32,7 +32,15 @@ jobs:
           PROJECT_DIR="$(find source -name settings.gradle.kts -print -quit | xargs dirname)"
           test -n "$PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          LLAMA_ROOT="$(find "$PROJECT_DIR" -type f -path '*/ggml/CMakeLists.txt' -printf '%h\\n' | sed 's|/ggml$||' | while read -r d; do if [ -f "$d/src/CMakeLists.txt" ] && [ -f "$d/include/llama.h" ]; then echo "$d"; break; fi; done)"
+          LLAMA_ROOT=""
+          while IFS= read -r ggml_dir; do
+            candidate="${ggml_dir%/ggml}"
+            if [ -f "$candidate/CMakeLists.txt" ] && [ -f "$candidate/src/CMakeLists.txt" ] && [ -f "$candidate/include/llama.h" ]; then
+              LLAMA_ROOT="$candidate"
+              break
+            fi
+          done < <(find "$PROJECT_DIR" -type d -name ggml -print)
+          echo "Detected llama.cpp source root: ${LLAMA_ROOT:-NOT FOUND}"
           test -n "$LLAMA_ROOT"
           echo "LLAMA_ROOT=$LLAMA_ROOT"
           sed -i "s|^set(LLAMA_SRC .*|set(LLAMA_SRC \"$LLAMA_ROOT\")|" "$PROJECT_DIR/lib/src/main/cpp/CMakeLists.txt"
