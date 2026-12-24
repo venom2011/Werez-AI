@@ -1,12 +1,15 @@
 package com.example.llama
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -31,6 +34,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var inputView: EditText
     private lateinit var sendButton: FloatingActionButton
     private lateinit var newChatButton: TextView
+    private lateinit var attachButton: TextView
+    private lateinit var settingsButton: TextView
+    private lateinit var settingsPanel: View
+    private lateinit var memoryView: TextView
+    private val pickedFiles = mutableListOf<Uri>()
+    private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        pickedFiles.clear()
+        pickedFiles.addAll(uris)
+        val names = uris.map { uri -> queryDisplayName(uri) }
+        Toast.makeText(this, if (names.isEmpty()) "Файлы не выбраны" else "Добавлено: ${names.joinToString()} ", Toast.LENGTH_LONG).show()
+    }
 
     private val messages = mutableListOf<Message>()
     private val adapter = MessageAdapter(messages)
@@ -49,6 +63,14 @@ class MainActivity : AppCompatActivity() {
         inputView = findViewById(R.id.user_input)
         sendButton = findViewById(R.id.fab)
         newChatButton = findViewById(R.id.new_chat)
+        attachButton = findViewById(R.id.attach_button)
+        settingsButton = findViewById(R.id.settings_button)
+        settingsPanel = findViewById(R.id.settings_panel)
+        memoryView = findViewById(R.id.memory_text)
+        attachButton.setOnClickListener { filePicker.launch(arrayOf("image/*", "text/*", "application/pdf", "application/*")) }
+        settingsButton.setOnClickListener { settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        findViewById<View>(R.id.close_settings).setOnClickListener { settingsPanel.visibility = View.GONE }
+        refreshMemoryStatus()
 
         messagesView.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
         messagesView.adapter = adapter
@@ -126,41 +148,30 @@ class MainActivity : AppCompatActivity() {
 
     private fun sendMessage() {
         val text = inputView.text?.toString()?.trim().orEmpty()
-        if (text.isEmpty() || !modelReady) return
-
+        if ((text.isEmpty() && pickedFiles.isEmpty()) || !modelReady) return
+        val attachmentContext = buildAttachmentContext()
+        val prompt = listOf(text, attachmentContext).filter { it.isNotBlank() }.joinToString("\n\n")
         inputView.setText("")
-        addMessage(text, true)
+        addMessage(if (pickedFiles.isEmpty()) text else text + "\n📎 " + pickedFiles.joinToString { queryDisplayName(it) }, true)
+        pickedFiles.clear()
         assistantBuffer.clear()
-        addMessage("", false)
         sendButton.isEnabled = true
         sendButton.contentDescription = "Остановить ответ"
 
         generationJob = lifecycleScope.launch(Dispatchers.Default) {
             try {
-                engine?.sendUserPrompt(text, 768)?.collect { token ->
-                    withContext(Dispatchers.Main) {
-                        assistantBuffer.append(token)
-                        val lastIndex = messages.lastIndex
-                        if (lastIndex >= 0 && !messages[lastIndex].isUser) {
-                            messages[lastIndex] = messages[lastIndex].copy(content = assistantBuffer.toString())
-                            adapter.notifyItemChanged(lastIndex)
-                            messagesView.scrollToPosition(lastIndex)
-                            saveMessages()
-                        }
-                    }
+                val memoryContext = withContext(Dispatchers.Main) { buildMemoryContext() }
+                engine?.setSystemPrompt(SYSTEM_PROMPT + memoryContext)
+                engine?.sendUserPrompt(prompt, 512)?.collect { token -> assistantBuffer.append(token) }
+                withContext(Dispatchers.Main) {
+                    addMessage(assistantBuffer.toString().trim().ifEmpty { "Ответ не получен." }, false)
+                    refreshMemoryStatus()
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 withContext(Dispatchers.Main) {
-                    val lastIndex = messages.lastIndex
-                    if (lastIndex >= 0 && !messages[lastIndex].isUser) {
-                        messages[lastIndex] = messages[lastIndex].copy(
-                            content = "Ошибка генерации: ${error.message ?: "неизвестная ошибка"}"
-                        )
-                        adapter.notifyItemChanged(lastIndex)
-                        saveMessages()
-                    }
+                    addMessage("Ошибка генерации: ${error.message ?: "неизвестная ошибка"}", false)
                 }
             } finally {
                 withContext(Dispatchers.Main) {
@@ -170,6 +181,40 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun queryDisplayName(uri: Uri): String {
+        var name = uri.lastPathSegment ?: "вложение"
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
+        }
+        return name
+    }
+
+    private fun buildAttachmentContext(): String {
+        if (pickedFiles.isEmpty()) return ""
+        return pickedFiles.joinToString("\n") { uri ->
+            val name = queryDisplayName(uri)
+            val type = contentResolver.getType(uri).orEmpty()
+            if (type.startsWith("text/") || type.contains("json") || type.contains("csv")) {
+                val content = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(20000) }.orEmpty()
+                "Файл $name (содержимое):\n$content"
+            } else if (type.startsWith("image/")) {
+                "Прикреплено изображение $name. Текущая текстовая модель не умеет анализировать пиксели изображения; не делай выводов о его содержимом."
+            } else {
+                "Прикреплён файл $name ($type). Его содержимое не извлечено этой версией приложения."
+            }
+        }
+    }
+
+    private fun buildMemoryContext(): String {
+        val recent = messages.takeLast(12).joinToString("\n") { (if (it.isUser) "Пользователь: " else "Werez AI: ") + it.content.take(700) }
+        val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(LONG_MEMORY, "").orEmpty()
+        return "\n\nЛОКАЛЬНАЯ ПАМЯТЬ ИСТОРИИ (используй как контекст, не выдумывай факты):\n$saved\nПоследние сообщения:\n$recent"
+    }
+
+    private fun refreshMemoryStatus() {
+        if (::memoryView.isInitialized) memoryView.text = "Память включена\\nИстория диалогов сохраняется на этом телефоне. В контекст добавляются последние 12 сообщений."
     }
 
     private fun addMessage(text: String, isUser: Boolean) {
@@ -207,7 +252,7 @@ class MainActivity : AppCompatActivity() {
         messages.forEach { message ->
             array.put(JSONObject().put("id", message.id).put("content", message.content).put("user", message.isUser))
         }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(HISTORY, array.toString()).apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(HISTORY, array.toString()).putString(LONG_MEMORY, messages.filter { it.isUser }.takeLast(30).joinToString("\\n") { it.content.take(300) }).apply()
     }
 
     private fun restoreMessages() {
@@ -245,6 +290,7 @@ class MainActivity : AppCompatActivity() {
         private const val MIN_MODEL_BYTES = 3_000_000_000L
         private const val PREFS = "werez_ai_local"
         private const val HISTORY = "chat_history"
+        private const val LONG_MEMORY = "long_memory"
         private const val SYSTEM_PROMPT =
             "Ты Werez AI — локальный русскоязычный ИИ-помощник. Отвечай ясно, полезно и по-русски. " +
             "Не утверждай, что выполняешь действия, если фактически их не выполнял."
