@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - "WerezAI_Complete_Project.zip"
+      - ".github/workflows/build-apk.yml"
 
 permissions:
   contents: read
