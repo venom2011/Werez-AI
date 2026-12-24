@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
     private var engine: InferenceEngine? = null
     private var generationJob: Job? = null
     private var modelReady = false
+    private var multimodalProjector: File? = null
     private val assistantBuffer = StringBuilder()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -255,6 +256,30 @@ class MainActivity : AppCompatActivity() {
                 withContext(Dispatchers.Main) {
                     statusView.text = "Загрузка нейросети в память телефона…"
                 }
+
+                val mmprojFile = File(modelFile.parentFile, MM_PROJ_FILE)
+                if (!mmprojFile.isFile || mmprojFile.length() < MIN_MMPROJ_BYTES) {
+                    mmprojFile.delete()
+                    val tempMmproj = File(modelFile.parentFile, "$MM_PROJ_FILE.part")
+                    tempMmproj.delete()
+                    withContext(Dispatchers.Main) {
+                        statusView.text = "Подготовка мультимодального проектора…"
+                    }
+                    assets.open(MM_PROJ_ASSET).buffered().use { input ->
+                        FileOutputStream(tempMmproj).buffered().use { output ->
+                            input.copyTo(output, 1024 * 1024)
+                        }
+                    }
+                    if (tempMmproj.length() < MIN_MMPROJ_BYTES) {
+                        tempMmproj.delete()
+                        throw java.io.IOException("Мультимодальный проектор отсутствует или повреждён")
+                    }
+                    if (!tempMmproj.renameTo(mmprojFile)) {
+                        tempMmproj.copyTo(mmprojFile, overwrite = true)
+                        tempMmproj.delete()
+                    }
+                }
+                multimodalProjector = mmprojFile
                 activeEngine.loadModel(modelFile.absolutePath)
                 activeEngine.setSystemPrompt(SYSTEM_PROMPT)
                 withContext(Dispatchers.Main) {
@@ -306,12 +331,9 @@ class MainActivity : AppCompatActivity() {
                     withContext(Dispatchers.Main) {
                         statusView.text = "Первая загрузка Qwen-VL… это может занять время"
                     }
-                    val visionModel = withContext(Dispatchers.IO) {
-                        ensureDownloadedModel(VISION_MODEL_URL, VISION_MODEL_FILE, VISION_MODEL_BYTES, VISION_MODEL_SHA256)
-                    }
-                    val mmproj = withContext(Dispatchers.IO) {
-                        ensureDownloadedModel(VISION_PROJECTOR_URL, VISION_PROJECTOR_FILE, VISION_PROJECTOR_BYTES, VISION_PROJECTOR_SHA256)
-                    }
+                    val visionModel = File(File(filesDir, "models"), MODEL_FILE)
+                    val mmproj = multimodalProjector
+                        ?: throw IllegalStateException("Мультимодальный проектор не загружен из APK")
                     imageUris.forEachIndexed { index, uri ->
                         val imageFile = withContext(Dispatchers.IO) { makeVisionImageFile(uri, index) }
                         try {
@@ -729,17 +751,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val MODEL_FILE = "Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf"
-        private const val MODEL_ASSET = "models/Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf"
-        private const val VISION_MODEL_FILE = "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf"
-        private const val VISION_MODEL_URL = "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf?download=true"
-        private const val VISION_PROJECTOR_FILE = "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf"
-        private const val VISION_PROJECTOR_URL = "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf?download=true"
-        private const val VISION_MODEL_BYTES = 1_929_901_056L
-        private const val VISION_MODEL_SHA256 = "d02fe9b69ad8cadbbd228e387667af66612c44bed29ffc8eb1e7caf9ac486c12"
-        private const val VISION_PROJECTOR_BYTES = 844_757_728L
-        private const val VISION_PROJECTOR_SHA256 = "980c9b2f78c04e6cff93d277ada09e768394f112d75db3b4e9dea8a69f9fb904"
-        private const val MIN_MODEL_BYTES = 2_500_000_000L
+        private const val MODEL_FILE = "Qwen3-VL-2B-Instruct-abliterated-v1.Q4_K_M.gguf"
+        private const val MODEL_ASSET = "models/Qwen3-VL-2B-Instruct-abliterated-v1.Q4_K_M.gguf"
+        private const val MM_PROJ_FILE = "Qwen3-VL-2B-Instruct-abliterated-v1.mmproj-Q8_0.gguf"
+        private const val MM_PROJ_ASSET = "models/Qwen3-VL-2B-Instruct-abliterated-v1.mmproj-Q8_0.gguf"
+        private const val MIN_MODEL_BYTES = 1_000_000_000L
+        private const val MIN_MMPROJ_BYTES = 400_000_000L
         private const val PREFS = "werez_ai_local"
         private const val HISTORY = "chat_history"
         private const val CHATS = "chats_v2"
@@ -747,7 +764,7 @@ class MainActivity : AppCompatActivity() {
         private const val LONG_MEMORY = "long_memory"
         private const val SYSTEM_PROMPT =
             "Ты Werez AI — локальный русскоязычный ИИ-помощник. Отвечай ясно, полезно и по-русски. " +
-            "Если в сообщении есть результат анализа фотографий от Qwen-VL, используй его как визуальный контекст: " +
+            "Ты работаешь на Qwen3-VL-2B Abliterated. Если в сообщении есть результат анализа фотографий, используй его как визуальный контекст: " +
             "учитывай распознанные объекты, надписи, расположение, действия и детали. Отвечай на вопрос пользователя " +
             "самостоятельно от имени основной модели; не говори, что пользователь должен обращаться к Qwen-VL. " +
             "Если на фото что-то неразборчиво или результат анализа неуверенный, честно укажи это и не выдумывай детали. " +
