@@ -401,7 +401,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshMemoryStatus() {
-        if (::memoryView.isInitialized) memoryView.text = "Память включена\\nИстория диалогов сохраняется на этом телефоне. В контекст добавляются последние 12 сообщений."
+        if (::memoryView.isInitialized) memoryView.text = "Память включена\nИстория диалогов сохраняется на этом телефоне. В контекст добавляются последние 12 сообщений."
     }
 
     private fun addMessage(text: String, isUser: Boolean) {
@@ -439,7 +439,7 @@ class MainActivity : AppCompatActivity() {
         messages.forEach { message ->
             array.put(JSONObject().put("id", message.id).put("content", message.content).put("user", message.isUser))
         }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(HISTORY, array.toString()).putString(LONG_MEMORY, messages.filter { it.isUser }.takeLast(30).joinToString("\\n") { it.content.take(300) }).apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(HISTORY, array.toString()).putString(LONG_MEMORY, messages.filter { it.isUser }.takeLast(30).joinToString("\n") { it.content.take(300) }).apply()
     }
 
     private fun restoreMessages() {
