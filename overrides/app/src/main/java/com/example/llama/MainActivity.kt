@@ -11,6 +11,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.drawable.GradientDrawable
 import android.widget.EditText
+import android.text.InputType
+import androidx.appcompat.app.AlertDialog
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -103,6 +105,41 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.github_setup).setOnClickListener {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens")))
         }
+
+        findViewById<View>(R.id.telegram_setup).setOnLongClickListener {
+            showSecretDialog("Токен Telegram-бота", "Вставь токен от BotFather. Он будет зашифрован на устройстве.", "telegram_bot_token")
+            true
+        }
+        findViewById<View>(R.id.telegram_setup).setOnClickListener {
+            showSecretDialog("Токен Telegram-бота", "Вставь токен от BotFather. Он будет зашифрован на устройстве.", "telegram_bot_token")
+        }
+        findViewById<View>(R.id.telegram_personal_setup).setOnClickListener {
+            showSecretDialog("Telegram API ID", "Сначала получи API ID на my.telegram.org/apps. Это пока сохранит ключ приложения; вход по номеру и кодам MTProto будет отдельным следующим этапом.", "telegram_api_id")
+        }
+        findViewById<View>(R.id.github_setup).setOnClickListener {
+            showSecretDialog("GitHub token", "Вставь Fine-grained token с минимальными правами. Токен хранится зашифрованно на телефоне.", "github_token")
+        }
+        findViewById<View>(R.id.google_setup).setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.cloud.google.com/apis/credentials")))
+            ActionJournal.record(this, "google.setup.opened", "Google Cloud credentials")
+        }
+        findViewById<View>(R.id.files_setup).setOnClickListener {
+            filePicker.launch(arrayOf("*/*"))
+            ActionJournal.record(this, "android.files.picker", "Opened system file picker")
+        }
+        findViewById<View>(R.id.browser_setup).setOnClickListener { showBrowserDialog() }
+        findViewById<View>(R.id.android_setup).setOnClickListener {
+            startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+            ActionJournal.record(this, "android.settings.opened", "System settings")
+        }
+        findViewById<View>(R.id.computer_setup).setOnClickListener {
+            AlertDialog.Builder(this).setTitle("Управление компьютером")
+                .setMessage("Для безопасного управления ПК понадобится отдельный клиент Werez AI на компьютере и сопряжение по одноразовому коду. Клиент ещё не реализован.")
+                .setPositiveButton("Понятно", null).show()
+        }
+        findViewById<View>(R.id.journal_setup).setOnClickListener { showActionJournal() }
+        findViewById<View>(R.id.agent_setup).setOnClickListener { toggleAgentMode() }
+        findViewById<View>(R.id.memory_setup).setOnClickListener { toggleLongMemory() }
         refreshMemoryStatus()
 
         messagesView.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
@@ -122,6 +159,83 @@ class MainActivity : AppCompatActivity() {
         chatListButton.setOnClickListener { toggleChatList() }
 
         loadBundledModel()
+    }
+
+    private fun showSecretDialog(title: String, message: String, key: String) {
+        val field = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            hint = "Секретное значение"
+            setText(SecureVault.get(this@MainActivity, key).orEmpty())
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), 0)
+            addView(field)
+        }
+        AlertDialog.Builder(this).setTitle(title).setMessage(message).setView(container)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val value = field.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    SecureVault.put(this, key, value)
+                    ActionJournal.record(this, "credential.saved", key, "encrypted")
+                    Toast.makeText(this, "Секрет сохранён в Android Keystore", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNeutralButton("Удалить") { _, _ ->
+                SecureVault.remove(this, key)
+                ActionJournal.record(this, "credential.removed", key)
+            }
+            .setNegativeButton("Отмена", null).show()
+    }
+
+    private fun showBrowserDialog() {
+        val field = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            hint = "https://example.com"
+        }
+        AlertDialog.Builder(this).setTitle("Открыть сайт").setView(field)
+            .setPositiveButton("Открыть") { _, _ ->
+                var value = field.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    if (!value.startsWith("https://") && !value.startsWith("http://")) value = "https://$value"
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(value))) }
+                        .onFailure { Toast.makeText(this, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show() }
+                    ActionJournal.record(this, "browser.open", value.take(120))
+                }
+            }.setNegativeButton("Отмена", null).show()
+    }
+
+    private fun showActionJournal() {
+        val entries = ActionJournal.read(this).take(60)
+        AlertDialog.Builder(this).setTitle("Журнал действий")
+            .setMessage(if (entries.isEmpty()) "Записей пока нет." else entries.joinToString("\\n\\n"))
+            .setPositiveButton("Закрыть", null).show()
+    }
+
+    private fun toggleAgentMode() {
+        val prefs = getSharedPreferences("werez_agent_settings", MODE_PRIVATE)
+        val enabled = !prefs.getBoolean("enabled", false)
+        if (enabled) {
+            AlertDialog.Builder(this).setTitle("Включить автономного агента?")
+                .setMessage("Агент сможет готовить задачи, но внешние действия и отправка данных должны подтверждаться отдельно. Фоновое выполнение пока не реализовано.")
+                .setPositiveButton("Включить") { _, _ ->
+                    prefs.edit().putBoolean("enabled", true).apply()
+                    ActionJournal.record(this, "agent.mode", "Enabled; approval required")
+                    findViewById<TextView>(R.id.agent_setup).text = "Автономный агент: включён"
+                }.setNegativeButton("Отмена", null).show()
+        } else {
+            prefs.edit().putBoolean("enabled", false).apply()
+            ActionJournal.record(this, "agent.mode", "Disabled")
+            findViewById<TextView>(R.id.agent_setup).text = "Автономный агент: выключен"
+        }
+    }
+
+    private fun toggleLongMemory() {
+        val prefs = getSharedPreferences("werez_agent_settings", MODE_PRIVATE)
+        val enabled = !prefs.getBoolean("long_memory", true)
+        prefs.edit().putBoolean("long_memory", enabled).apply()
+        ActionJournal.record(this, "memory.long_term", if (enabled) "Enabled" else "Disabled")
+        Toast.makeText(this, if (enabled) "Долговременная память включена" else "Долговременная память выключена", Toast.LENGTH_SHORT).show()
     }
 
     private fun loadBundledModel() {
