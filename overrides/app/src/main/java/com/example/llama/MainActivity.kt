@@ -26,7 +26,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.net.URL
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
@@ -109,54 +108,21 @@ class MainActivity : AppCompatActivity() {
                     val tempFile = File(modelFile.parentFile, "$MODEL_FILE.part")
                     tempFile.delete()
                     withContext(Dispatchers.Main) {
-                        statusView.text = "Загрузка модели Qwen 2.5 7B… Нужно около 3,3 ГБ интернета и свободного места."
-                        inputView.hint = "Сначала загрузите модель…"
+                        statusView.text = "Подготовка встроенной модели из APK…"
+                        inputView.hint = "Подготовка модели…"
                     }
-                    val connection = (URL(MODEL_URL).openConnection() as java.net.HttpURLConnection).apply {
-                        connectTimeout = 30000
-                        readTimeout = 120000
-                        instanceFollowRedirects = true
-                        requestMethod = "GET"
-                        setRequestProperty("User-Agent", "WerezAI-Android")
+                    assets.open(MODEL_ASSET).buffered().use { input ->
+                        FileOutputStream(tempFile).buffered().use { output ->
+                            input.copyTo(output, 1024 * 1024)
+                        }
                     }
-                    try {
-                        connection.connect()
-                        if (connection.responseCode !in 200..299) {
-                            throw java.io.IOException("Сервер модели вернул HTTP ${connection.responseCode}")
-                        }
-                        val total = connection.contentLengthLong
-                        var copied = 0L
-                        var lastUiUpdate = 0L
-                        connection.inputStream.buffered().use { input ->
-                            FileOutputStream(tempFile).buffered().use { output ->
-                                val buffer = ByteArray(1024 * 1024)
-                                while (true) {
-                                    val count = input.read(buffer)
-                                    if (count < 0) break
-                                    output.write(buffer, 0, count)
-                                    copied += count
-                                    if (copied - lastUiUpdate >= 16L * 1024 * 1024) {
-                                        lastUiUpdate = copied
-                                        val mb = copied / (1024 * 1024)
-                                        val totalMb = if (total > 0) total / (1024 * 1024) else 0
-                                        runOnUiThread {
-                                            statusView.text = if (totalMb > 0)
-                                                "Загрузка модели: $mb из $totalMb МБ"
-                                            else "Загружено: $mb МБ"
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if (tempFile.length() < MIN_MODEL_BYTES) {
-                            throw java.io.IOException("Файл модели получен не полностью (${tempFile.length()} байт)")
-                        }
-                        if (!tempFile.renameTo(modelFile)) {
-                            tempFile.copyTo(modelFile, overwrite = true)
-                            tempFile.delete()
-                        }
-                    } finally {
-                        connection.disconnect()
+                    if (tempFile.length() < MIN_MODEL_BYTES) {
+                        tempFile.delete()
+                        throw java.io.IOException("Встроенная модель повреждена или отсутствует")
+                    }
+                    if (!tempFile.renameTo(modelFile)) {
+                        tempFile.copyTo(modelFile, overwrite = true)
+                        tempFile.delete()
                     }
                 }
 
@@ -320,7 +286,7 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val MODEL_FILE = "Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf"
-        private const val MODEL_URL = "https://huggingface.co/tensorblock/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf?download=true"
+        private const val MODEL_ASSET = "models/Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf"
         private const val MIN_MODEL_BYTES = 2_500_000_000L
         private const val PREFS = "werez_ai_local"
         private const val HISTORY = "chat_history"
