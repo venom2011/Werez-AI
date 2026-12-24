@@ -205,6 +205,7 @@
         </ScrollView>
 
         <TextView
+            android:id="@+id/close_chat_list"
             android:layout_width="match_parent"
             android:layout_height="48dp"
             android:layout_marginTop="10dp"
@@ -212,8 +213,7 @@
             android:gravity="center"
             android:text="Закрыть список"
             android:textColor="#FFFFFF"
-            android:textStyle="bold"
-            android:onClick="closeChatList" />
+            android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
