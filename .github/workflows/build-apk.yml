@@ -45,8 +45,17 @@ jobs:
               break
             fi
           done < <(find "$PROJECT_DIR" -type d -name ggml -print)
-          echo "Detected llama.cpp source root: ${LLAMA_ROOT:-NOT FOUND}"
-          test -n "$LLAMA_ROOT"
+          if [ -z "$LLAMA_ROOT" ]; then
+            echo "llama.cpp sources are not included in the project archive; fetching the pinned MTMD-capable revision."
+            LLAMA_ROOT="$RUNNER_TEMP/llama.cpp"
+            git clone --filter=blob:none https://github.com/ggml-org/llama.cpp.git "$LLAMA_ROOT"
+            git -C "$LLAMA_ROOT" checkout --detach 9c6a37dab2ee86d34a054ec69a984fc26c108d56
+          fi
+          echo "Detected llama.cpp source root: $LLAMA_ROOT"
+          test -f "$LLAMA_ROOT/CMakeLists.txt"
+          test -f "$LLAMA_ROOT/src/CMakeLists.txt"
+          test -f "$LLAMA_ROOT/include/llama.h"
+          test -d "$LLAMA_ROOT/tools/mtmd"
           echo "LLAMA_ROOT=$LLAMA_ROOT"
           sed -i "s|^set(LLAMA_SRC .*|set(LLAMA_SRC \"$LLAMA_ROOT\")|" "$PROJECT_DIR/lib/src/main/cpp/CMakeLists.txt"
           mkdir -p "$PROJECT_DIR/app/src/main/assets"
