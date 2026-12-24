@@ -110,19 +110,10 @@ class MainActivity : AppCompatActivity() {
             showSecretDialog("Токен Telegram-бота", "Вставь токен от BotFather. Он будет зашифрован на устройстве.", "telegram_bot_token")
             true
         }
-        findViewById<View>(R.id.telegram_setup).setOnClickListener {
-            showSecretDialog("Токен Telegram-бота", "Вставь токен от BotFather. Он будет зашифрован на устройстве.", "telegram_bot_token")
-        }
-        findViewById<View>(R.id.telegram_personal_setup).setOnClickListener {
-            showSecretDialog("Telegram API ID", "Сначала получи API ID на my.telegram.org/apps. Это пока сохранит ключ приложения; вход по номеру и кодам MTProto будет отдельным следующим этапом.", "telegram_api_id")
-        }
-        findViewById<View>(R.id.github_setup).setOnClickListener {
-            showSecretDialog("GitHub token", "Вставь Fine-grained token с минимальными правами. Токен хранится зашифрованно на телефоне.", "github_token")
-        }
-        findViewById<View>(R.id.google_setup).setOnClickListener {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.cloud.google.com/apis/credentials")))
-            ActionJournal.record(this, "google.setup.opened", "Google Cloud credentials")
-        }
+        findViewById<View>(R.id.telegram_setup).setOnClickListener { AuthManager.connectTelegramBot(this) }
+        findViewById<View>(R.id.telegram_personal_setup).setOnClickListener { AuthManager.configureTelegramPersonal(this) }
+        findViewById<View>(R.id.github_setup).setOnClickListener { AuthManager.connectGitHub(this) }
+        findViewById<View>(R.id.google_setup).setOnClickListener { AuthManager.showGoogleSetupRequirements(this) }
         findViewById<View>(R.id.files_setup).setOnClickListener {
             filePicker.launch(arrayOf("*/*"))
             ActionJournal.record(this, "android.files.picker", "Opened system file picker")
