@@ -56,6 +56,8 @@ jobs:
           if strings.exists():
               s = strings.read_text().replace('AI Chat Sample', 'Werez AI').replace('AI Chat', 'Werez AI')
               strings.write_text(s)
+          manifest = project / "app/src/main/AndroidManifest.xml"
+          manifest.write_text(manifest.read_text().replace('android:allowBackup="true"', 'android:allowBackup="false"'))
           PY
       - name: Download bundled Qwen model
         shell: bash
