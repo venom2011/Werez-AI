@@ -52,6 +52,7 @@ jobs:
           mkdir -p "$PROJECT_DIR/app/src/main/assets"
           cp "$GITHUB_WORKSPACE/overrides/app/src/main/java/com/example/llama/MainActivity.kt" "$PROJECT_DIR/app/src/main/java/com/example/llama/MainActivity.kt"
           cp "$GITHUB_WORKSPACE/overrides/app/src/main/java/com/example/llama/SecureVault.kt" "$PROJECT_DIR/app/src/main/java/com/example/llama/SecureVault.kt"
+          cp "$GITHUB_WORKSPACE/overrides/app/src/main/java/com/example/llama/AuthManager.kt" "$PROJECT_DIR/app/src/main/java/com/example/llama/AuthManager.kt"
           cp "$GITHUB_WORKSPACE/overrides/app/src/main/java/com/example/llama/ActionJournal.kt" "$PROJECT_DIR/app/src/main/java/com/example/llama/ActionJournal.kt"
           cp "$GITHUB_WORKSPACE/overrides/app/src/main/java/com/example/llama/AgentTaskStore.kt" "$PROJECT_DIR/app/src/main/java/com/example/llama/AgentTaskStore.kt"
           cp "$GITHUB_WORKSPACE/overrides/app/src/main/res/layout/activity_main.xml" "$PROJECT_DIR/app/src/main/res/layout/activity_main.xml"
