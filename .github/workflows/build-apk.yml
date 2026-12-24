@@ -55,7 +55,7 @@ jobs:
           mkdir -p "$PROJECT_DIR/lib/src/main/java/com/arm/aichat/internal"
           cp "$GITHUB_WORKSPACE/overrides/lib/src/main/java/com/arm/aichat/internal/VisionBridge.kt" "$PROJECT_DIR/lib/src/main/java/com/arm/aichat/internal/VisionBridge.kt"
           cp "$GITHUB_WORKSPACE/overrides/lib/src/main/cpp/vision.cpp" "$PROJECT_DIR/lib/src/main/cpp/vision.cpp"
-          cp "$GITHUB_WORKSPACE"/overrides/app/src/main/res/drawable/bg_glass_*.xml "$PROJECT_DIR/app/src/main/res/drawable/"
+          cp "$GITHUB_WORKSPACE"/overrides/app/src/main/res/drawable/bg_*.xml "$PROJECT_DIR/app/src/main/res/drawable/"
           PROJECT_DIR="$PROJECT_DIR" python3 - <<'PY'
           import os
           from pathlib import Path
