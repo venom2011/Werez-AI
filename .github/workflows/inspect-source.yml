@@ -38,7 +38,7 @@ jobs:
             find "$PROJECT_DIR" -name AndroidManifest.xml -type f -print
             echo
             echo "=== Native build files ==="
-            find "$PROJECT_DIR" \( -name CMakeLists.txt -o -name '*.cpp' -o -name '*.h' \) -type f | head -n 300
+            find "$PROJECT_DIR" \( -name CMakeLists.txt -o -name '*.cpp' -o -name '*.h' \) -type f | sed -n '1,300p'
           } > report/project-summary.txt
           while IFS= read -r f; do
             case "$f" in
@@ -48,6 +48,12 @@ jobs:
                 ;;
             esac
           done < <(find "$PROJECT_DIR" -type f)
+          mkdir -p report/source
+          cp -a "$PROJECT_DIR/app/src/main" report/source/app-main
+          cp -a "$PROJECT_DIR/lib/src/main" report/source/lib-main
+          cp "$PROJECT_DIR/app/build.gradle.kts" "$PROJECT_DIR/lib/build.gradle.kts" "$PROJECT_DIR/settings.gradle.kts" report/source/ 2>/dev/null || true
+          cp "$PROJECT_DIR/gradle/libs.versions.toml" report/source/ 2>/dev/null || true
+          cp source/WerezAI_Complete_Project/README_WEREZAI_RU.md report/source/ 2>/dev/null || true
           echo "Archive bytes: $(stat -c%s WerezAI_Complete_Project.zip)" >> report/project-summary.txt
       - uses: actions/upload-artifact@v4
         with:
