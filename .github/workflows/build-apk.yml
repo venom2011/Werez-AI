@@ -26,6 +26,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.13113456" "cmake;3.31.6"
       - name: Extract source archive
         run: |
+          set -euo pipefail
           test -f WerezAI_Complete_Project.zip
           mkdir source
           unzip -q WerezAI_Complete_Project.zip -d source
