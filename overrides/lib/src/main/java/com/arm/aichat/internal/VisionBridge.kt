@@ -1,7 +1,7 @@
 package com.arm.aichat.internal
 
 /**
- * Runs image understanding with the locally downloaded Qwen2.5-VL model.
+ * Runs image understanding with the locally downloaded Qwen3-VL Abliterated model.
  * The caller keeps the main text model loaded while vision inference runs; this requires substantial device RAM.
  */
 object VisionBridge {
