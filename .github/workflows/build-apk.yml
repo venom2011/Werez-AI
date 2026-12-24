@@ -70,7 +70,7 @@ jobs:
               strings.write_text(s)
           app_text = app.read_text()
           if "androidResources {" not in app_text:
-              app_text = app_text.replace("android {", 'android {\\n    androidResources {\\n        noCompress += "gguf"\\n    }', 1)
+              app_text = app_text.replace("android {", 'android {\n    androidResources {\n        noCompress += "gguf"\n    }', 1)
               app.write_text(app_text)
           manifest = project / "app/src/main/AndroidManifest.xml"
           manifest_text = manifest.read_text().replace('android:allowBackup="true"', 'android:allowBackup="false"')
