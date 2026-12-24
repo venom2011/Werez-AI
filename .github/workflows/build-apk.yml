@@ -36,21 +36,23 @@ jobs:
           mkdir -p "$PROJECT_DIR/app/src/main/assets"
           cp "$GITHUB_WORKSPACE/overrides/app/src/main/java/com/example/llama/MainActivity.kt" "$PROJECT_DIR/app/src/main/java/com/example/llama/MainActivity.kt"
           cp "$GITHUB_WORKSPACE/overrides/app/src/main/res/layout/activity_main.xml" "$PROJECT_DIR/app/src/main/res/layout/activity_main.xml"
-          python3 - <<'PY'
+          PROJECT_DIR="$PROJECT_DIR" python3 - <<'PY'
+          import os
           from pathlib import Path
-          app = Path("$PROJECT_DIR/app/build.gradle.kts")
+          project = Path(os.environ["PROJECT_DIR"])
+          app = project / "app/build.gradle.kts"
           text = app.read_text()
           text = text.replace('    namespace = "com.example.llama"', '    namespace = "com.example.llama"\n\n    androidResources { noCompress += "gguf" }')
           text = text.replace('applicationId = "com.example.llama.aichat"', 'applicationId = "com.werez.ai"')
           text = text.replace('versionName = "1.0"', 'versionName = "2.0"')
           app.write_text(text)
-          lib = Path("$PROJECT_DIR/lib/build.gradle.kts")
+          lib = project / "lib/build.gradle.kts"
           libtext = lib.read_text().replace('abiFilters += listOf("arm64-v8a", "x86_64")', 'abiFilters += listOf("arm64-v8a")')
           lib.write_text(libtext)
-          native = Path("$PROJECT_DIR/lib/src/main/cpp/ai_chat.cpp")
+          native = project / "lib/src/main/cpp/ai_chat.cpp"
           ntext = native.read_text().replace('DEFAULT_CONTEXT_SIZE    = 8192', 'DEFAULT_CONTEXT_SIZE    = 4096').replace('BATCH_SIZE              = 512', 'BATCH_SIZE              = 256')
           native.write_text(ntext)
-          strings = Path("$PROJECT_DIR/app/src/main/res/values/strings.xml")
+          strings = project / "app/src/main/res/values/strings.xml"
           if strings.exists():
               s = strings.read_text().replace('AI Chat Sample', 'Werez AI').replace('AI Chat', 'Werez AI')
               strings.write_text(s)
