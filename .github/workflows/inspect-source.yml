@@ -1,0 +1,54 @@
+name: Inspect Werez AI source
+
+on:
+  push:
+    paths:
+      - ".github/workflows/inspect-source.yml"
+      - "WerezAI_Complete_Project.zip"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect project archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f WerezAI_Complete_Project.zip
+          mkdir source report
+          unzip -q WerezAI_Complete_Project.zip -d source
+          find source -type f | sort > report/file-tree.txt
+          PROJECT_DIR="$(find source -name settings.gradle.kts -o -name settings.gradle | head -n 1 | xargs dirname)"
+          test -n "$PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          {
+            echo "PROJECT_DIR=$PROJECT_DIR"
+            echo
+            echo "=== Gradle files ==="
+            find "$PROJECT_DIR" -maxdepth 4 \( -name 'build.gradle' -o -name 'build.gradle.kts' -o -name 'gradle.properties' -o -name 'libs.versions.toml' \) -type f -print
+            echo
+            echo "=== Android manifests ==="
+            find "$PROJECT_DIR" -name AndroidManifest.xml -type f -print
+            echo
+            echo "=== Native build files ==="
+            find "$PROJECT_DIR" \( -name CMakeLists.txt -o -name '*.cpp' -o -name '*.h' \) -type f | head -n 300
+          } > report/project-summary.txt
+          while IFS= read -r f; do
+            case "$f" in
+              */build.gradle|*/build.gradle.kts|*/gradle.properties|*/libs.versions.toml|*/AndroidManifest.xml|*/CMakeLists.txt)
+                mkdir -p "report/configs/$(dirname "${f#"$PROJECT_DIR"/}")"
+                cp "$f" "report/configs/${f#"$PROJECT_DIR"/}" 2>/dev/null || true
+                ;;
+            esac
+          done < <(find "$PROJECT_DIR" -type f)
+          echo "Archive bytes: $(stat -c%s WerezAI_Complete_Project.zip)" >> report/project-summary.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WerezAI-source-inspection
+          path: report/
+          retention-days: 7
