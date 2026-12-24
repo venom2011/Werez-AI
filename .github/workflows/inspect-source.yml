@@ -1,4 +1,5 @@
 name: Inspect Werez AI source
+# Triggered to inspect native multimodal support before adding a vision model.
 
 on:
   push:
