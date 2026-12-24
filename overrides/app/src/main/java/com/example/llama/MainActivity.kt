@@ -237,9 +237,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val MODEL_ASSET = "WerezAI-Qwen2.5-7B-Abliterated-v2-Q4_K_M.gguf"
+        private const val MODEL_ASSET = "WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf"
         private const val MODEL_FILE = MODEL_ASSET
-        private const val MIN_MODEL_BYTES = 4_000_000_000L
+        private const val MIN_MODEL_BYTES = 3_000_000_000L
         private const val PREFS = "werez_ai_local"
         private const val HISTORY = "chat_history"
         private const val SYSTEM_PROMPT =
