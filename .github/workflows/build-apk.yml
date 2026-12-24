@@ -34,7 +34,7 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           LLAMA_ROOT=""
           while IFS= read -r ggml_dir; do
-            candidate="${ggml_dir%/ggml}"
+            candidate="$(realpath "${ggml_dir%/ggml}")"
             if [ -f "$candidate/CMakeLists.txt" ] && [ -f "$candidate/src/CMakeLists.txt" ] && [ -f "$candidate/include/llama.h" ]; then
               LLAMA_ROOT="$candidate"
               break
