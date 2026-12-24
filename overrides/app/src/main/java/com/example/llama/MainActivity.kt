@@ -34,6 +34,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
@@ -190,11 +192,14 @@ class MainActivity : AppCompatActivity() {
                     }
                     // Keep the main Qwen 2.5 7B model loaded while the separate vision model runs.
                     // Both models share device RAM; low-memory phones may still fail during image analysis.
+                    withContext(Dispatchers.Main) {
+                        statusView.text = "Первая загрузка Qwen-VL… это может занять время"
+                    }
                     val visionModel = withContext(Dispatchers.IO) {
-                        ensureBundledAsset(VISION_MODEL_ASSET, VISION_MODEL_FILE, 1_500_000_000L)
+                        ensureDownloadedModel(VISION_MODEL_URL, VISION_MODEL_FILE, 1_500_000_000L)
                     }
                     val mmproj = withContext(Dispatchers.IO) {
-                        ensureBundledAsset(VISION_PROJECTOR_ASSET, VISION_PROJECTOR_FILE, 700_000_000L)
+                        ensureDownloadedModel(VISION_PROJECTOR_URL, VISION_PROJECTOR_FILE, 700_000_000L)
                     }
                     imageUris.forEachIndexed { index, uri ->
                         val imageFile = withContext(Dispatchers.IO) { makeVisionImageFile(uri, index) }
@@ -248,18 +253,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun ensureBundledAsset(assetPath: String, fileName: String, minBytes: Long): File {
+    private fun ensureDownloadedModel(url: String, fileName: String, minBytes: Long): File {
         val target = File(File(filesDir, "models"), fileName)
         target.parentFile?.mkdirs()
         if (target.exists() && target.length() >= minBytes) return target
-        val temp = File(target.parentFile, "$fileName.part")
+        val temp = File(target.parentFile, fileName + ".part")
         temp.delete()
-        assets.open(assetPath).buffered().use { input ->
-            temp.outputStream().buffered().use { output -> input.copyTo(output, 1024 * 1024) }
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 30_000
+            readTimeout = 60_000
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+        }
+        try {
+            connection.connect()
+            if (connection.responseCode !in 200..299) {
+                throw java.io.IOException("Сервер модели ответил: HTTP ${connection.responseCode}")
+            }
+            connection.inputStream.buffered().use { input ->
+                FileOutputStream(temp).buffered().use { output ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            temp.delete()
+            throw error
+        } finally {
+            connection.disconnect()
         }
         if (temp.length() < minBytes) {
             temp.delete()
-            throw java.io.IOException("Встроенный файл модели повреждён: $fileName")
+            throw java.io.IOException("Загруженный файл модели неполный: $fileName")
         }
         if (!temp.renameTo(target)) {
             temp.copyTo(target, overwrite = true)
@@ -443,9 +472,9 @@ class MainActivity : AppCompatActivity() {
         private const val MODEL_FILE = "Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf"
         private const val MODEL_ASSET = "models/Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf"
         private const val VISION_MODEL_FILE = "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf"
-        private const val VISION_MODEL_ASSET = "models/Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf"
+        private const val VISION_MODEL_URL = "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf?download=true"
         private const val VISION_PROJECTOR_FILE = "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf"
-        private const val VISION_PROJECTOR_ASSET = "models/mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf"
+        private const val VISION_PROJECTOR_URL = "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf?download=true"
         private const val MIN_MODEL_BYTES = 2_500_000_000L
         private const val PREFS = "werez_ai_local"
         private const val HISTORY = "chat_history"
