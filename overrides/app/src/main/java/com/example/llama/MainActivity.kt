@@ -99,48 +99,84 @@ class MainActivity : AppCompatActivity() {
                 val initialState = activeEngine.state.first {
                     it is InferenceEngine.State.Initialized || it is InferenceEngine.State.Error
                 }
-                if (initialState is InferenceEngine.State.Error) {
-                    throw initialState.exception
-                }
+                if (initialState is InferenceEngine.State.Error) throw initialState.exception
 
                 val modelFile = File(File(filesDir, "models"), MODEL_FILE)
                 modelFile.parentFile?.mkdirs()
                 if (!modelFile.exists() || modelFile.length() < MIN_MODEL_BYTES) {
                     modelFile.delete()
+                    val tempFile = File(modelFile.parentFile, "$MODEL_FILE.part")
+                    tempFile.delete()
                     withContext(Dispatchers.Main) {
-                        statusView.text = "Установка встроенной модели… Это может занять несколько минут."
+                        statusView.text = "Загрузка модели Qwen 2.5 7B… Нужно около 3,3 ГБ интернета и свободного места."
+                        inputView.hint = "Сначала загрузите модель…"
                     }
-                    FileOutputStream(modelFile).buffered().use { target ->
-                        MODEL_PARTS.forEach { part ->
-                            assets.open(part).buffered().use { source ->
-                                source.copyTo(target, 1024 * 1024)
+                    val connection = (URL(MODEL_URL).openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = 30000
+                        readTimeout = 120000
+                        instanceFollowRedirects = true
+                        requestMethod = "GET"
+                        setRequestProperty("User-Agent", "WerezAI-Android")
+                    }
+                    try {
+                        connection.connect()
+                        if (connection.responseCode !in 200..299) {
+                            throw java.io.IOException("Сервер модели вернул HTTP ${connection.responseCode}")
+                        }
+                        val total = connection.contentLengthLong
+                        var copied = 0L
+                        var lastUiUpdate = 0L
+                        connection.inputStream.buffered().use { input ->
+                            FileOutputStream(tempFile).buffered().use { output ->
+                                val buffer = ByteArray(1024 * 1024)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                    copied += count
+                                    if (copied - lastUiUpdate >= 16L * 1024 * 1024) {
+                                        lastUiUpdate = copied
+                                        val mb = copied / (1024 * 1024)
+                                        val totalMb = if (total > 0) total / (1024 * 1024) else 0
+                                        runOnUiThread {
+                                            statusView.text = if (totalMb > 0)
+                                                "Загрузка модели: $mb из $totalMb МБ"
+                                            else "Загружено: $mb МБ"
+                                        }
+                                    }
+                                }
                             }
                         }
-                        target.flush()
+                        if (tempFile.length() < MIN_MODEL_BYTES) {
+                            throw java.io.IOException("Файл модели получен не полностью (${tempFile.length()} байт)")
+                        }
+                        if (!tempFile.renameTo(modelFile)) {
+                            tempFile.copyTo(modelFile, overwrite = true)
+                            tempFile.delete()
+                        }
+                    } finally {
+                        connection.disconnect()
                     }
                 }
 
                 withContext(Dispatchers.Main) {
-                    statusView.text = "Загрузка нейросети в память…"
+                    statusView.text = "Загрузка нейросети в память телефона…"
                 }
                 activeEngine.loadModel(modelFile.absolutePath)
                 activeEngine.setSystemPrompt(SYSTEM_PROMPT)
-
                 withContext(Dispatchers.Main) {
                     modelReady = true
-                    statusView.text = "Werez AI готова · работает полностью локально"
+                    statusView.text = "Werez AI готова · работает локально"
                     inputView.isEnabled = true
                     inputView.hint = "Напишите сообщение…"
                     sendButton.isEnabled = true
                     sendButton.setImageResource(R.drawable.outline_send_24)
-                    if (messages.isEmpty()) {
-                        addMessage("Привет! Я Werez AI. Модель работает прямо на телефоне.", false)
-                    }
+                    if (messages.isEmpty()) addMessage("Привет! Я Werez AI. Модель работает прямо на телефоне.", false)
                 }
             } catch (error: Exception) {
                 withContext(Dispatchers.Main) {
                     statusView.text = "Не удалось запустить модель: ${error.message ?: "ошибка"}"
-                    Toast.makeText(this@MainActivity, "Ошибка запуска Werez AI", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Ошибка загрузки/запуска модели", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -282,11 +318,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val MODEL_FILE = "WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf"
-        private val MODEL_PARTS = listOf(
-            "WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.part00.gguf",
-            "WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.part01.gguf"
-        )
+        private const val MODEL_FILE = "Qwen2.5-7B-Instruct-abliterated-v2-Q3_K_S.gguf"
+        private const val MODEL_URL = "https://huggingface.co/tensorblock/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen2.5-7B-Instruct-abliterated-v2-Q3_K_S.gguf?download=true"
         private const val MIN_MODEL_BYTES = 3_000_000_000L
         private const val PREFS = "werez_ai_local"
         private const val HISTORY = "chat_history"
