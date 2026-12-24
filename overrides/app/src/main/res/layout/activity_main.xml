@@ -4,7 +4,7 @@
     android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#101318">
+    android:background="#080A10">
 
     <LinearLayout
         android:id="@+id/root_column"
@@ -13,15 +13,15 @@
         android:orientation="vertical"
         android:paddingStart="14dp"
         android:paddingEnd="14dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="8dp">
+        android:paddingTop="4dp"
+        android:paddingBottom="6dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingBottom="8dp">
+            android:paddingBottom="4dp">
 
             <TextView
                 android:layout_width="0dp"
@@ -29,7 +29,7 @@
                 android:layout_weight="1"
                 android:text="Werez AI"
                 android:textColor="#F4F6FA"
-                android:textSize="22sp"
+                android:textSize="19sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -38,7 +38,7 @@
                 android:layout_height="40dp"
                 android:gravity="center"
                 android:paddingHorizontal="14dp"
-                android:background="@drawable/bg_user_message"
+                android:background="#142A52"
                 android:text="＋ Новый чат"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp" />
@@ -50,7 +50,7 @@
             android:layout_height="wrap_content"
             android:padding="10dp"
             android:text="Подготовка модели…"
-            android:textColor="#A9B2C0"
+            android:textColor="#3D8BFF"
             android:textSize="12sp" />
 
         <androidx.recyclerview.widget.RecyclerView
@@ -70,7 +70,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:padding="6dp"
-            android:background="#202630">
+            android:background="#111827">
 
             <EditText
                 android:id="@+id/user_input"
