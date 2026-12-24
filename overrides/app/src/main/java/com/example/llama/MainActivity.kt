@@ -88,16 +88,13 @@ class MainActivity : AppCompatActivity() {
                     withContext(Dispatchers.Main) {
                         statusView.text = "Установка встроенной модели… Это может занять несколько минут."
                     }
-                    assets.open(MODEL_ASSET).buffered().use { source ->
-                        FileOutputStream(modelFile).buffered().use { target ->
-                            val buffer = ByteArray(1024 * 1024)
-                            while (true) {
-                                val count = source.read(buffer)
-                                if (count < 0) break
-                                target.write(buffer, 0, count)
+                    FileOutputStream(modelFile).buffered().use { target ->
+                        MODEL_PARTS.forEach { part ->
+                            assets.open(part).buffered().use { source ->
+                                source.copyTo(target, 1024 * 1024)
                             }
-                            target.flush()
                         }
+                        target.flush()
                     }
                 }
 
@@ -240,8 +237,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val MODEL_ASSET = "WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf"
-        private const val MODEL_FILE = MODEL_ASSET
+        private const val MODEL_FILE = "WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf"
+        private val MODEL_PARTS = listOf(
+            "WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.part00.gguf",
+            "WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.part01.gguf"
+        )
         private const val MIN_MODEL_BYTES = 3_000_000_000L
         private const val PREFS = "werez_ai_local"
         private const val HISTORY = "chat_history"
