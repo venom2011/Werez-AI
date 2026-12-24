@@ -188,16 +188,17 @@ class MainActivity : AppCompatActivity() {
                         statusView.text = "Анализирую фото локальной vision-моделью…"
                         inputView.isEnabled = false
                     }
-                    activeEngine.cleanUp()
-                    try {
-                        val visionModel = withContext(Dispatchers.IO) {
-                            ensureBundledAsset(VISION_MODEL_ASSET, VISION_MODEL_FILE, 1_500_000_000L)
-                        }
-                        val mmproj = withContext(Dispatchers.IO) {
-                            ensureBundledAsset(VISION_PROJECTOR_ASSET, VISION_PROJECTOR_FILE, 700_000_000L)
-                        }
-                        imageUris.forEachIndexed { index, uri ->
-                            val imageFile = withContext(Dispatchers.IO) { makeVisionImageFile(uri, index) }
+                    // Keep the main Qwen 2.5 7B model loaded while the separate vision model runs.
+                    // Both models share device RAM; low-memory phones may still fail during image analysis.
+                    val visionModel = withContext(Dispatchers.IO) {
+                        ensureBundledAsset(VISION_MODEL_ASSET, VISION_MODEL_FILE, 1_500_000_000L)
+                    }
+                    val mmproj = withContext(Dispatchers.IO) {
+                        ensureBundledAsset(VISION_PROJECTOR_ASSET, VISION_PROJECTOR_FILE, 700_000_000L)
+                    }
+                    imageUris.forEachIndexed { index, uri ->
+                        val imageFile = withContext(Dispatchers.IO) { makeVisionImageFile(uri, index) }
+                        try {
                             val description = withContext(Dispatchers.IO) {
                                 VisionBridge.analyzeImage(
                                     visionModel.absolutePath,
@@ -208,11 +209,9 @@ class MainActivity : AppCompatActivity() {
                             }
                             imageDescriptions.append("\nФото ").append(index + 1).append(":\n")
                                 .append(description).append("\n")
+                        } finally {
                             imageFile.delete()
                         }
-                    } finally {
-                        val mainModel = File(File(filesDir, "models"), MODEL_FILE)
-                        activeEngine.loadModel(mainModel.absolutePath)
                     }
                     withContext(Dispatchers.Main) {
                         statusView.text = "Фото распознаны · Werez AI готова"
