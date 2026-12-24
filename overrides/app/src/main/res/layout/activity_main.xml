@@ -29,6 +29,14 @@
             android:paddingStart="18dp"
             android:paddingEnd="12dp">
 
+            <ImageView
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:layout_marginEnd="10dp"
+                android:contentDescription="Аватар Werez AI"
+                android:src="@drawable/bg_werez_avatar"
+                android:scaleType="fitCenter" />
+
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
