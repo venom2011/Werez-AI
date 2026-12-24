@@ -7,6 +7,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.drawable.GradientDrawable
 import android.widget.EditText
 import android.widget.ImageView
@@ -21,6 +23,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
+import com.arm.aichat.internal.VisionBridge
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -161,11 +164,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun sendMessage() {
         val text = inputView.text?.toString()?.trim().orEmpty()
-        if ((text.isEmpty() && pickedFiles.isEmpty()) || !modelReady) return
-        val attachmentContext = buildAttachmentContext()
-        val prompt = listOf(text, attachmentContext).filter { it.isNotBlank() }.joinToString("\n\n")
+        val selectedFiles = pickedFiles.toList()
+        if ((text.isEmpty() && selectedFiles.isEmpty()) || !modelReady) return
         inputView.setText("")
-        addMessage(if (pickedFiles.isEmpty()) text else text + "\n📎 " + pickedFiles.joinToString { queryDisplayName(it) }, true)
+        val shown = if (selectedFiles.isEmpty()) text else text + "\n📎 " + selectedFiles.joinToString { queryDisplayName(it) }
+        addMessage(shown, true)
         pickedFiles.clear()
         updateAttachmentPreviews()
         assistantBuffer.clear()
@@ -174,18 +177,67 @@ class MainActivity : AppCompatActivity() {
 
         generationJob = lifecycleScope.launch(Dispatchers.Default) {
             try {
+                val activeEngine = engine ?: throw IllegalStateException("Движок не запущен")
+                val imageUris = selectedFiles.filter { contentResolver.getType(it).orEmpty().startsWith("image/") }
+                val textFiles = selectedFiles.filterNot { contentResolver.getType(it).orEmpty().startsWith("image/") }
+                val attachmentContext = withContext(Dispatchers.IO) { buildAttachmentContext(textFiles) }
+                val imageDescriptions = StringBuilder()
+
+                if (imageUris.isNotEmpty()) {
+                    withContext(Dispatchers.Main) {
+                        statusView.text = "Анализирую фото локальной vision-моделью…"
+                        inputView.isEnabled = false
+                    }
+                    activeEngine.cleanUp()
+                    try {
+                        val visionModel = withContext(Dispatchers.IO) {
+                            ensureBundledAsset(VISION_MODEL_ASSET, VISION_MODEL_FILE, 1_500_000_000L)
+                        }
+                        val mmproj = withContext(Dispatchers.IO) {
+                            ensureBundledAsset(VISION_PROJECTOR_ASSET, VISION_PROJECTOR_FILE, 700_000_000L)
+                        }
+                        imageUris.forEachIndexed { index, uri ->
+                            val imageFile = withContext(Dispatchers.IO) { makeVisionImageFile(uri, index) }
+                            val description = withContext(Dispatchers.IO) {
+                                VisionBridge.analyzeImage(
+                                    visionModel.absolutePath,
+                                    mmproj.absolutePath,
+                                    imageFile.absolutePath,
+                                    "Подробно опиши изображение по-русски: главные объекты, текст, действия и важные детали. Не выдумывай невидимые элементы."
+                                )
+                            }
+                            imageDescriptions.append("\nФото ").append(index + 1).append(":\n")
+                                .append(description).append("\n")
+                            imageFile.delete()
+                        }
+                    } finally {
+                        val mainModel = File(File(filesDir, "models"), MODEL_FILE)
+                        activeEngine.loadModel(mainModel.absolutePath)
+                    }
+                    withContext(Dispatchers.Main) {
+                        statusView.text = "Фото распознаны · Werez AI готова"
+                    }
+                }
+
                 val memoryContext = withContext(Dispatchers.Main) { buildMemoryContext() }
-                engine?.setSystemPrompt(SYSTEM_PROMPT + memoryContext)
-                engine?.sendUserPrompt(prompt, 512)?.collect { token -> assistantBuffer.append(token) }
+                activeEngine.setSystemPrompt(SYSTEM_PROMPT + memoryContext)
+                val prompt = listOf(
+                    text,
+                    attachmentContext,
+                    if (imageDescriptions.isNotEmpty()) "РЕЗУЛЬТАТ АНАЛИЗА ПРИКРЕПЛЁННЫХ ФОТО:\n$imageDescriptions" else ""
+                ).filter { it.isNotBlank() }.joinToString("\n\n")
+                activeEngine.sendUserPrompt(prompt, 512).collect { token -> assistantBuffer.append(token) }
                 withContext(Dispatchers.Main) {
                     addMessage(assistantBuffer.toString().trim().ifEmpty { "Ответ не получен." }, false)
                     refreshMemoryStatus()
+                    statusView.text = "Werez AI готова · работает локально"
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 withContext(Dispatchers.Main) {
                     addMessage("Ошибка генерации: ${error.message ?: "неизвестная ошибка"}", false)
+                    statusView.text = "Ошибка обработки запроса"
                 }
             } finally {
                 withContext(Dispatchers.Main) {
@@ -195,6 +247,47 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun ensureBundledAsset(assetPath: String, fileName: String, minBytes: Long): File {
+        val target = File(File(filesDir, "models"), fileName)
+        target.parentFile?.mkdirs()
+        if (target.exists() && target.length() >= minBytes) return target
+        val temp = File(target.parentFile, "$fileName.part")
+        temp.delete()
+        assets.open(assetPath).buffered().use { input ->
+            temp.outputStream().buffered().use { output -> input.copyTo(output, 1024 * 1024) }
+        }
+        if (temp.length() < minBytes) {
+            temp.delete()
+            throw java.io.IOException("Встроенный файл модели повреждён: $fileName")
+        }
+        if (!temp.renameTo(target)) {
+            temp.copyTo(target, overwrite = true)
+            temp.delete()
+        }
+        return target
+    }
+
+    private fun makeVisionImageFile(uri: Uri, index: Int): File {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            ?: throw java.io.IOException("Не удалось открыть выбранное фото")
+        var sample = 1
+        while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bitmap = contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: throw java.io.IOException("Не удалось декодировать выбранное фото")
+        val output = File(cacheDir, "werez-vision-$index.jpg")
+        output.outputStream().buffered().use { stream ->
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 90, stream)) {
+                bitmap.recycle()
+                throw java.io.IOException("Не удалось подготовить фото для анализа")
+            }
+        }
+        bitmap.recycle()
+        return output
     }
 
     private fun updateAttachmentPreviews() {
@@ -259,16 +352,14 @@ class MainActivity : AppCompatActivity() {
         return name
     }
 
-    private fun buildAttachmentContext(): String {
-        if (pickedFiles.isEmpty()) return ""
-        return pickedFiles.joinToString("\n") { uri ->
+    private fun buildAttachmentContext(files: List<Uri>): String {
+        if (files.isEmpty()) return ""
+        return files.joinToString("\n") { uri ->
             val name = queryDisplayName(uri)
             val type = contentResolver.getType(uri).orEmpty()
             if (type.startsWith("text/") || type.contains("json") || type.contains("csv")) {
                 val content = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(20000) }.orEmpty()
                 "Файл $name (содержимое):\n$content"
-            } else if (type.startsWith("image/")) {
-                "Прикреплено изображение $name. В этой сборке визуальный анализ ещё не подключён; не утверждай, что видел его содержимое."
             } else {
                 "Прикреплён файл $name ($type). Его содержимое не извлечено этой версией приложения."
             }
@@ -352,6 +443,10 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val MODEL_FILE = "Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf"
         private const val MODEL_ASSET = "models/Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf"
+        private const val VISION_MODEL_FILE = "Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf"
+        private const val VISION_MODEL_ASSET = "models/Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf"
+        private const val VISION_PROJECTOR_FILE = "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf"
+        private const val VISION_PROJECTOR_ASSET = "models/mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf"
         private const val MIN_MODEL_BYTES = 2_500_000_000L
         private const val PREFS = "werez_ai_local"
         private const val HISTORY = "chat_history"
