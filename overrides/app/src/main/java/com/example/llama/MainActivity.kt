@@ -45,6 +45,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var inputView: EditText
     private lateinit var sendButton: FloatingActionButton
     private lateinit var newChatButton: TextView
+    private lateinit var chatListButton: TextView
+    private lateinit var chatListPanel: View
+    private lateinit var chatListItems: LinearLayout
+    private var activeChatId: String = ""
     private lateinit var attachButton: TextView
     private lateinit var settingsButton: TextView
     private lateinit var settingsPanel: View
@@ -77,6 +81,9 @@ class MainActivity : AppCompatActivity() {
         inputView = findViewById(R.id.user_input)
         sendButton = findViewById(R.id.fab)
         newChatButton = findViewById(R.id.new_chat)
+        chatListButton = findViewById(R.id.chat_list_button)
+        chatListPanel = findViewById(R.id.chat_list_panel)
+        chatListItems = findViewById(R.id.chat_list_items)
         attachButton = findViewById(R.id.attach_button)
         settingsButton = findViewById(R.id.settings_button)
         settingsPanel = findViewById(R.id.settings_panel)
@@ -102,6 +109,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         newChatButton.setOnClickListener { startNewChat() }
+        chatListButton.setOnClickListener { toggleChatList() }
 
         loadBundledModel()
     }
@@ -439,53 +447,161 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startNewChat() {
-        val activeEngine = engine ?: return
         if (!modelReady || generationJob?.isActive == true) return
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                activeEngine.cleanUp()
-                val modelFile = File(File(filesDir, "models"), MODEL_FILE)
-                activeEngine.loadModel(modelFile.absolutePath)
-                activeEngine.setSystemPrompt(SYSTEM_PROMPT)
-                withContext(Dispatchers.Main) {
-                    messages.clear()
-                    adapter.notifyDataSetChanged()
-                    saveMessages()
-                    addMessage("Новый чат. Чем могу помочь?", false)
-                }
-            } catch (_: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@MainActivity, "Не удалось начать новый чат", Toast.LENGTH_SHORT).show()
-                }
-            }
+        saveMessages()
+        activeChatId = UUID.randomUUID().toString()
+        messages.clear()
+        adapter.notifyDataSetChanged()
+        addMessage("Новый чат. Чем могу помочь?", false)
+        saveMessages()
+        refreshChatList()
+        chatListPanel.visibility = View.GONE
+    }
+
+    private fun toggleChatList() {
+        if (chatListPanel.visibility == View.VISIBLE) {
+            chatListPanel.visibility = View.GONE
+        } else {
+            refreshChatList()
+            chatListPanel.visibility = View.VISIBLE
         }
     }
 
-    private fun saveMessages() {
+    private fun currentMessagesJson(): JSONArray {
         val array = JSONArray()
         messages.forEach { message ->
             array.put(JSONObject().put("id", message.id).put("content", message.content).put("user", message.isUser))
         }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(HISTORY, array.toString()).putString(LONG_MEMORY, messages.filter { it.isUser }.takeLast(30).joinToString("\n") { it.content.take(300) }).apply()
+        return array
+    }
+
+    private fun saveMessages() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val chats = try { JSONArray(prefs.getString(CHATS, "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        val current = JSONObject()
+        current.put("id", activeChatId.ifBlank { UUID.randomUUID().toString() })
+        activeChatId = current.getString("id")
+        current.put("messages", currentMessagesJson())
+        val firstUser = messages.firstOrNull { it.isUser }?.content.orEmpty().trim()
+        current.put("title", firstUser.replace("\\n", " ").take(36).ifBlank { "Новый чат" })
+        current.put("updated", System.currentTimeMillis())
+        val updated = JSONArray()
+        var found = false
+        for (i in 0 until chats.length()) {
+            val item = chats.optJSONObject(i) ?: continue
+            if (item.optString("id") == activeChatId) {
+                updated.put(current)
+                found = true
+            } else updated.put(item)
+        }
+        if (!found) updated.put(current)
+        val sorted = (0 until updated.length()).mapNotNull { updated.optJSONObject(it) }
+            .sortedByDescending { it.optLong("updated") }
+        val limited = JSONArray()
+        sorted.take(100).forEach { limited.put(it) }
+        prefs.edit().putString(CHATS, limited.toString())
+            .putString(ACTIVE_CHAT, activeChatId)
+            .putString(LONG_MEMORY, messages.filter { it.isUser }.takeLast(30).joinToString("\\n") { it.content.take(300) })
+            .apply()
+        if (::chatListItems.isInitialized) refreshChatList()
     }
 
     private fun restoreMessages() {
-        val raw = getSharedPreferences(PREFS, MODE_PRIVATE).getString(HISTORY, "[]") ?: "[]"
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val rawChats = prefs.getString(CHATS, null)
+        if (!rawChats.isNullOrBlank()) {
+            try {
+                val chats = JSONArray(rawChats)
+                activeChatId = prefs.getString(ACTIVE_CHAT, "").orEmpty()
+                var selected: JSONObject? = null
+                for (i in 0 until chats.length()) {
+                    val item = chats.optJSONObject(i) ?: continue
+                    if (item.optString("id") == activeChatId) selected = item
+                }
+                if (selected == null && chats.length() > 0) {
+                    selected = chats.optJSONObject(0)
+                    activeChatId = selected?.optString("id").orEmpty()
+                }
+                selected?.optJSONArray("messages")?.let { restoreMessageArray(it) }
+                if (activeChatId.isNotBlank()) return
+            } catch (_: Exception) { }
+        }
+        // Migrate the previous single-chat history format.
+        val legacy = prefs.getString(HISTORY, "[]") ?: "[]"
         try {
-            val array = JSONArray(raw)
-            for (index in 0 until array.length()) {
-                val item = array.getJSONObject(index)
-                messages.add(
-                    Message(
-                        item.optString("id", UUID.randomUUID().toString()),
-                        item.optString("content"),
-                        item.optBoolean("user")
-                    )
-                )
+            restoreMessageArray(JSONArray(legacy))
+        } catch (_: Exception) { messages.clear() }
+        activeChatId = UUID.randomUUID().toString()
+        saveMessages()
+    }
+
+    private fun restoreMessageArray(array: JSONArray) {
+        messages.clear()
+        for (index in 0 until array.length()) {
+            val item = array.getJSONObject(index)
+            messages.add(Message(
+                item.optString("id", UUID.randomUUID().toString()),
+                item.optString("content"),
+                item.optBoolean("user")
+            ))
+        }
+        adapter.notifyDataSetChanged()
+        if (messages.isNotEmpty()) messagesView.scrollToPosition(messages.lastIndex)
+    }
+
+    private fun switchChat(chatId: String) {
+        if (generationJob?.isActive == true || chatId == activeChatId) {
+            chatListPanel.visibility = View.GONE
+            return
+        }
+        saveMessages()
+        val chats = try {
+            JSONArray(getSharedPreferences(PREFS, MODE_PRIVATE).getString(CHATS, "[]") ?: "[]")
+        } catch (_: Exception) { JSONArray() }
+        for (i in 0 until chats.length()) {
+            val item = chats.optJSONObject(i) ?: continue
+            if (item.optString("id") == chatId) {
+                activeChatId = chatId
+                restoreMessageArray(item.optJSONArray("messages") ?: JSONArray())
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(ACTIVE_CHAT, chatId).apply()
+                chatListPanel.visibility = View.GONE
+                return
             }
-            adapter.notifyDataSetChanged()
-        } catch (_: Exception) {
-            messages.clear()
+        }
+    }
+
+    private fun refreshChatList() {
+        if (!::chatListItems.isInitialized) return
+        chatListItems.removeAllViews()
+        val chats = try {
+            JSONArray(getSharedPreferences(PREFS, MODE_PRIVATE).getString(CHATS, "[]") ?: "[]")
+        } catch (_: Exception) { JSONArray() }
+        for (i in 0 until chats.length()) {
+            val item = chats.optJSONObject(i) ?: continue
+            val id = item.optString("id")
+            val title = item.optString("title", "Новый чат")
+            val row = TextView(this).apply {
+                text = (if (id == activeChatId) "●  " else "○  ") + title
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = GradientDrawable().apply {
+                    setColor(if (id == activeChatId) Color.argb(110, 30, 95, 170) else Color.argb(55, 255, 255, 255))
+                    cornerRadius = dp(12).toFloat()
+                }
+                setOnClickListener { switchChat(id) }
+            }
+            chatListItems.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(7) })
+        }
+        if (chats.length() == 0) {
+            val empty = TextView(this).apply {
+                text = "Пока нет сохранённых чатов"
+                setTextColor(Color.LTGRAY)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+            }
+            chatListItems.addView(empty)
         }
     }
 
@@ -509,6 +625,8 @@ class MainActivity : AppCompatActivity() {
         private const val MIN_MODEL_BYTES = 2_500_000_000L
         private const val PREFS = "werez_ai_local"
         private const val HISTORY = "chat_history"
+        private const val CHATS = "chats_v2"
+        private const val ACTIVE_CHAT = "active_chat_id"
         private const val LONG_MEMORY = "long_memory"
         private const val SYSTEM_PROMPT =
             "Ты Werez AI — локальный русскоязычный ИИ-помощник. Отвечай ясно, полезно и по-русски. " +
