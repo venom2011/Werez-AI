@@ -23,7 +23,9 @@ jobs:
           mkdir source report
           unzip -q WerezAI_Complete_Project.zip -d source
           find source -type f | sort > report/file-tree.txt
-          PROJECT_DIR="$(find source -name settings.gradle.kts -o -name settings.gradle | head -n 1 | xargs dirname)"
+          PROJECT_FILE="$(find source \( -name settings.gradle.kts -o -name settings.gradle \) -type f -print | sort | sed -n '1p')"
+          test -n "$PROJECT_FILE"
+          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
           test -n "$PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           {
