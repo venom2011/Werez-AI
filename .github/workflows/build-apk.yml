@@ -48,6 +48,9 @@ jobs:
           mkdir -p "$PROJECT_DIR/app/src/main/assets"
           cp "$GITHUB_WORKSPACE/overrides/app/src/main/java/com/example/llama/MainActivity.kt" "$PROJECT_DIR/app/src/main/java/com/example/llama/MainActivity.kt"
           cp "$GITHUB_WORKSPACE/overrides/app/src/main/res/layout/activity_main.xml" "$PROJECT_DIR/app/src/main/res/layout/activity_main.xml"
+          mkdir -p "$PROJECT_DIR/lib/src/main/java/com/arm/aichat/internal"
+          cp "$GITHUB_WORKSPACE/overrides/lib/src/main/java/com/arm/aichat/internal/VisionBridge.kt" "$PROJECT_DIR/lib/src/main/java/com/arm/aichat/internal/VisionBridge.kt"
+          cp "$GITHUB_WORKSPACE/overrides/lib/src/main/cpp/vision.cpp" "$PROJECT_DIR/lib/src/main/cpp/vision.cpp"
           cp "$GITHUB_WORKSPACE"/overrides/app/src/main/res/drawable/bg_glass_*.xml "$PROJECT_DIR/app/src/main/res/drawable/"
           PROJECT_DIR="$PROJECT_DIR" python3 - <<'PY'
           import os
@@ -62,6 +65,13 @@ jobs:
           lib = project / "lib/build.gradle.kts"
           libtext = lib.read_text().replace('abiFilters += listOf("arm64-v8a", "x86_64")', 'abiFilters += listOf("arm64-v8a")')
           lib.write_text(libtext)
+          cmake_file = project / "lib/src/main/cpp/CMakeLists.txt"
+          cmake_text = cmake_file.read_text()
+          cmake_text = cmake_text.replace("set(LLAMA_SRC", 'set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)\\nset(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)\\nset(LLAMA_SRC', 1)
+          cmake_text = cmake_text.replace("ai_chat.cpp)", "ai_chat.cpp vision.cpp)", 1)
+          cmake_text = cmake_text.replace("${LLAMA_SRC}/common", "${LLAMA_SRC}/tools/mtmd\\n        ${LLAMA_SRC}/common", 1)
+          cmake_text = cmake_text.replace("        llama-common\\n", "        llama-common\\n        mtmd\\n", 1)
+          cmake_file.write_text(cmake_text)
           native = project / "lib/src/main/cpp/ai_chat.cpp"
           ntext = native.read_text().replace('DEFAULT_CONTEXT_SIZE    = 8192', 'DEFAULT_CONTEXT_SIZE    = 4096').replace('BATCH_SIZE              = 512', 'BATCH_SIZE              = 256')
           native.write_text(ntext)
