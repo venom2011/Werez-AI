@@ -61,12 +61,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          MODEL_URL="https://huggingface.co/QuantFactory/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen2.5-7B-Instruct-abliterated-v2.Q3_K_S.gguf"
-          curl -L --fail --retry 5 --retry-all-errors --progress-bar "$MODEL_URL" -o "$PROJECT_DIR/app/src/main/assets/WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf"
-          MODEL_BYTES="$(stat -c%s "$PROJECT_DIR/app/src/main/assets/WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf")"
+          MODEL_URL="https://huggingface.co/QuantFactory/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/82db57bc20668a462e5c69e17776bc07618db7a1/Qwen2.5-7B-Instruct-abliterated-v2.Q3_K_S.gguf"
+          MODEL_PATH="$PROJECT_DIR/app/src/main/assets/WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf"
+          curl -L --fail --retry 5 --retry-all-errors --progress-bar "$MODEL_URL" -o "$MODEL_PATH"
+          MODEL_BYTES="$(stat -c%s "$MODEL_PATH")"
           test "$MODEL_BYTES" -gt 3000000000
           test "$MODEL_BYTES" -lt 4000000000
-          echo "Bundled model size: $MODEL_BYTES bytes"
+          split -b 1800M -d -a 2 --additional-suffix=.gguf "$MODEL_PATH" "$PROJECT_DIR/app/src/main/assets/WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.part"
+          rm "$MODEL_PATH"
+          test -f "$PROJECT_DIR/app/src/main/assets/WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.part00.gguf"
+          test -f "$PROJECT_DIR/app/src/main/assets/WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.part01.gguf"
+          echo "Bundled model size: $MODEL_BYTES bytes, split into APK-safe assets"
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
@@ -77,7 +82,7 @@ jobs:
           echo "APK_BYTES=$APK_BYTES" >> "$GITHUB_ENV"
           test "$APK_BYTES" -lt 4000000000
           unzip -t "$APK" >/dev/null
-          unzip -l "$APK" | grep -E 'WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.gguf'
+          unzip -l "$APK" | grep -E 'WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.part0[01].gguf'
       - uses: actions/upload-artifact@v4
         with:
           name: WerezAI-debug-APK
