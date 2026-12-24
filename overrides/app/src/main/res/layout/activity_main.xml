@@ -33,6 +33,15 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/settings_button"
+                android:layout_width="40dp"
+                android:layout_height="38dp"
+                android:gravity="center"
+                android:text="⚙"
+                android:textColor="#FFFFFF"
+                android:textSize="20sp" />
+
+            <TextView
                 android:id="@+id/new_chat"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
@@ -72,6 +81,15 @@
             android:padding="6dp"
             android:background="#111827">
 
+            <TextView
+                android:id="@+id/attach_button"
+                android:layout_width="42dp"
+                android:layout_height="48dp"
+                android:gravity="center"
+                android:text="＋"
+                android:textColor="#FF334F"
+                android:textSize="25sp" />
+
             <EditText
                 android:id="@+id/user_input"
                 android:layout_width="0dp"
@@ -94,8 +112,55 @@
                 android:layout_margin="4dp"
                 android:contentDescription="Отправить"
                 android:src="@drawable/outline_send_24"
-                app:backgroundTint="#D7E4FF"
-                app:tint="#17233A" />
+                app:backgroundTint="#E51D3E"
+                app:tint="#FFFFFF" />
         </LinearLayout>
+    </LinearLayout>
+    <LinearLayout
+        android:id="@+id/settings_panel"
+        android:layout_width="270dp"
+        android:layout_height="match_parent"
+        android:background="#111827"
+        android:elevation="16dp"
+        android:orientation="vertical"
+        android:padding="18dp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Настройки Werez AI"
+            android:textColor="#FFFFFF"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/memory_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:textColor="#3D8BFF"
+            android:textSize="14sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:text="Модель: Qwen 2.5 7B Abliterated v2&#10;Режим: локальный&#10;Ответы: целиком&#10;Лимит ответа: 512 токенов"
+            android:textColor="#D8DEEA"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/close_settings"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="24dp"
+            android:background="#142A52"
+            android:gravity="center"
+            android:text="Закрыть"
+            android:textColor="#FFFFFF" />
     </LinearLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>
