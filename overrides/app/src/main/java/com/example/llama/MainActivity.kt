@@ -811,9 +811,11 @@ class MainActivity : AppCompatActivity() {
             "Не утверждай, что выполняешь действия, если фактически их не выполнял. " +
             "Для инструментов используй только следующий протокол: если требуется реальное действие, верни JSON " +
             "{\"tool_call\":{\"name\":\"ИМЯ\",\"arguments\":{...}}} без Markdown и без пояснений. " +
-            "Разрешённые инструменты: telegram.bot.getMe, telegram.bot.getUpdates, telegram.bot.sendMessage, " +
+            "Разрешённые инструменты: telegram.bot.getMe, telegram.bot.getUpdates, telegram.bot.getWebhookInfo, " +
+            "telegram.bot.getMyCommands, telegram.bot.setMyCommands, telegram.bot.sendMessage, " +
             "github.getUser, github.listRepos, github.createIssue. " +
-            "Аргументы sendMessage: chat_id и text. Аргументы createIssue: repo (owner/name), title, body. " +
+            "Аргументы sendMessage: chat_id и text. Аргументы setMyCommands: commands — массив объектов command и description. " +
+            "Аргументы createIssue: repo (owner/name), title, body. " +
             "Не выдумывай chat_id, репозитории или данные аккаунта. Отправка сообщений и создание issue будут отдельно подтверждены пользователем. " +
             "Никогда не проси и не выводи токены, пароли или коды авторизации."
     }
