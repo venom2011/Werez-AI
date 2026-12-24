@@ -85,10 +85,44 @@ jobs:
           test "$APK_BYTES" -lt 4000000000
           unzip -t "$APK" >/dev/null
           unzip -l "$APK" | grep -E 'WerezAI-Qwen2.5-7B-Abliterated-v2-Q3_K_S.part0[01].gguf'
+          PART_DIR="app/build/outputs/apk/parts"
+          mkdir -p "$PART_DIR"
+          split -b 900M -d -a 2 --additional-suffix=.part "$APK" "$PART_DIR/WerezAI.apk."
+          PART_COUNT="$(find "$PART_DIR" -name 'WerezAI.apk.*.part' -type f | wc -l)"
+          test "$PART_COUNT" -eq 4
+          sha256sum "$APK" | tee "$PART_DIR/SHA256SUM"
       - uses: actions/upload-artifact@v4
         with:
-          name: WerezAI-debug-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          name: WerezAI-APK-part-00
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/parts/WerezAI.apk.00.part
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WerezAI-APK-part-01
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/parts/WerezAI.apk.01.part
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WerezAI-APK-part-02
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/parts/WerezAI.apk.02.part
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WerezAI-APK-part-03
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/parts/WerezAI.apk.03.part
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WerezAI-APK-checksum
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/parts/SHA256SUM
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
