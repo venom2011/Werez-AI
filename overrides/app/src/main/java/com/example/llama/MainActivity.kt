@@ -5,7 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -38,10 +43,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var settingsButton: TextView
     private lateinit var settingsPanel: View
     private lateinit var memoryView: TextView
+    private lateinit var previewScroll: View
+    private lateinit var previewItems: LinearLayout
     private val pickedFiles = mutableListOf<Uri>()
     private val filePicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         pickedFiles.clear()
         pickedFiles.addAll(uris)
+        updateAttachmentPreviews()
         val names = uris.map { uri -> queryDisplayName(uri) }
         Toast.makeText(this, if (names.isEmpty()) "Файлы не выбраны" else "Добавлено: ${names.joinToString()} ", Toast.LENGTH_LONG).show()
     }
@@ -67,6 +75,8 @@ class MainActivity : AppCompatActivity() {
         settingsButton = findViewById(R.id.settings_button)
         settingsPanel = findViewById(R.id.settings_panel)
         memoryView = findViewById(R.id.memory_text)
+        previewScroll = findViewById(R.id.attachments_preview)
+        previewItems = findViewById(R.id.attachments_preview_items)
         attachButton.setOnClickListener { filePicker.launch(arrayOf("image/*", "text/*", "application/pdf", "application/*")) }
         settingsButton.setOnClickListener { settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         findViewById<View>(R.id.close_settings).setOnClickListener { settingsPanel.visibility = View.GONE }
@@ -157,6 +167,7 @@ class MainActivity : AppCompatActivity() {
         inputView.setText("")
         addMessage(if (pickedFiles.isEmpty()) text else text + "\n📎 " + pickedFiles.joinToString { queryDisplayName(it) }, true)
         pickedFiles.clear()
+        updateAttachmentPreviews()
         assistantBuffer.clear()
         sendButton.isEnabled = true
         sendButton.contentDescription = "Остановить ответ"
@@ -186,6 +197,60 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateAttachmentPreviews() {
+        if (!::previewItems.isInitialized) return
+        previewItems.removeAllViews()
+        previewScroll.visibility = if (pickedFiles.isEmpty()) View.GONE else View.VISIBLE
+        pickedFiles.toList().forEachIndexed { index, uri ->
+            val isImage = contentResolver.getType(uri).orEmpty().startsWith("image/")
+            val chip = if (isImage) {
+                ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(68), dp(68)).also {
+                        it.marginEnd = dp(8)
+                    }
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(Color.argb(210, 26, 91, 170), Color.argb(210, 150, 25, 55))
+                    ).apply {
+                        cornerRadius = dp(14).toFloat()
+                        setStroke(dp(1), Color.argb(190, 235, 244, 255))
+                    }
+                    clipToOutline = true
+                    setImageURI(uri)
+                    contentDescription = "Изображение ${queryDisplayName(uri)}. Нажмите, чтобы убрать."
+                }
+            } else {
+                TextView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52)).also {
+                        it.marginEnd = dp(8)
+                    }
+                    gravity = Gravity.CENTER
+                    setPadding(dp(13), 0, dp(13), 0)
+                    text = "📄 " + queryDisplayName(uri).take(18)
+                    setTextColor(Color.WHITE)
+                    textSize = 12f
+                    background = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(Color.argb(210, 24, 78, 140), Color.argb(210, 120, 25, 48))
+                    ).apply {
+                        cornerRadius = dp(14).toFloat()
+                        setStroke(dp(1), Color.argb(170, 235, 244, 255))
+                    }
+                }
+            }
+            chip.setOnClickListener {
+                if (index in pickedFiles.indices) {
+                    pickedFiles.removeAt(index)
+                    updateAttachmentPreviews()
+                }
+            }
+            previewItems.addView(chip)
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun queryDisplayName(uri: Uri): String {
         var name = uri.lastPathSegment ?: "вложение"
         contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -203,7 +268,7 @@ class MainActivity : AppCompatActivity() {
                 val content = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(20000) }.orEmpty()
                 "Файл $name (содержимое):\n$content"
             } else if (type.startsWith("image/")) {
-                "Прикреплено изображение $name. Текущая текстовая модель не умеет анализировать пиксели изображения; не делай выводов о его содержимом."
+                "Прикреплено изображение $name. В этой сборке визуальный анализ ещё не подключён; не утверждай, что видел его содержимое."
             } else {
                 "Прикреплён файл $name ($type). Его содержимое не извлечено этой версией приложения."
             }
