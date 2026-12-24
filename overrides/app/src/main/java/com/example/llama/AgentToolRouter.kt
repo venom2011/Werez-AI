@@ -20,14 +20,12 @@ object AgentToolRouter {
         val raw = modelOutput.trim()
             .removePrefix("```json").removePrefix("```")
             .removeSuffix("```").trim()
-        val start = raw.indexOf('{')
-        val end = raw.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
         return runCatching {
-            val root = JSONObject(raw.substring(start, end + 1))
-            val call = root.optJSONObject("tool_call") ?: root
+            // Require the whole response to be a tool-call JSON object; never execute JSON quoted in prose.
+            val root = JSONObject(raw)
+            val call = root.optJSONObject("tool_call") ?: return null
             val name = call.optString("name")
-            val args = call.optJSONObject("arguments") ?: JSONObject()
+            val args = call.optJSONObject("arguments") ?: return null
             if (name !in ALLOWED_TOOLS) return null
             AgentToolCall(name, args)
         }.getOrNull()
@@ -100,7 +98,8 @@ object AgentToolRouter {
     private fun telegram(context: Context, method: String, body: JSONObject, httpMethod: String): String {
         val token = SecureVault.get(context, "telegram_bot_token")
             ?: throw IllegalStateException("Сначала подключи Telegram-бота в настройках.")
-        val url = URL("https://api.telegram.org/bot$token/$method")
+        val query = if (method == "getUpdates") "?limit=10&timeout=0" else ""
+        val url = URL("https://api.telegram.org/bot$token/$method$query")
         return request(url, httpMethod, body, null)
     }
 
