@@ -97,6 +97,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.telegram_setup).setOnClickListener {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/BotFather")))
         }
+        findViewById<View>(R.id.telegram_personal_setup).setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://my.telegram.org/apps")))
+        }
         findViewById<View>(R.id.github_setup).setOnClickListener {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens")))
         }
