@@ -94,9 +94,9 @@ jobs:
           # Keep the 32-bit target enabled and downgrade only that explicit ABI guard;
           # the real compiler/linker remains responsible for validating support.
           import re
-          abi_guard = re.compile(r'message\\s*\\(\\s*FATAL_ERROR\\s+([^)]*Unsupported ABI:[^)]*)\\)', re.IGNORECASE)
+          abi_guard = re.compile(r'message\s*\(\s*FATAL_ERROR\s+([^)]*Unsupported ABI:[^)]*)\)', re.IGNORECASE)
           native_cmake_text = cmake_file.read_text()
-          native_cmake_text, abi_guard_count = abi_guard.subn(r'message(WARNING \\1)', native_cmake_text, count=1)
+          native_cmake_text, abi_guard_count = abi_guard.subn(r'message(WARNING \1)', native_cmake_text, count=1)
           if abi_guard_count != 1:
               raise SystemExit("Expected exactly one Unsupported ABI fatal guard in native CMakeLists.txt")
           cmake_file.write_text(native_cmake_text)
