@@ -34,11 +34,14 @@ object AgentToolRouter {
     }
 
     fun requiresConfirmation(call: AgentToolCall): Boolean =
-        call.name in setOf("telegram.bot.sendMessage", "github.createIssue")
+        call.name in setOf("telegram.bot.sendMessage", "telegram.bot.setMyCommands", "github.createIssue")
 
     fun description(call: AgentToolCall): String = when (call.name) {
         "telegram.bot.getMe" -> "Проверить подключённого Telegram-бота"
         "telegram.bot.getUpdates" -> "Получить последние обновления Telegram-бота"
+        "telegram.bot.getWebhookInfo" -> "Проверить настройки webhook Telegram-бота"
+        "telegram.bot.getMyCommands" -> "Посмотреть команды Telegram-бота"
+        "telegram.bot.setMyCommands" -> "Изменить список команд Telegram-бота"
         "telegram.bot.sendMessage" -> "Отправить сообщение от имени Telegram-бота"
         "github.getUser" -> "Посмотреть подключённый GitHub-аккаунт"
         "github.listRepos" -> "Получить список доступных репозиториев GitHub"
@@ -57,9 +60,21 @@ object AgentToolRouter {
     fun execute(context: Context, call: AgentToolCall): String {
         return when (call.name) {
             "telegram.bot.getMe" -> telegram(context, "getMe", JSONObject(), "GET")
-            "telegram.bot.getUpdates" -> {
-                val args = JSONObject().put("limit", 10).put("timeout", 0)
-                telegram(context, "getUpdates", args, "GET")
+            "telegram.bot.getUpdates" -> telegram(context, "getUpdates", JSONObject(), "GET")
+            "telegram.bot.getWebhookInfo" -> telegram(context, "getWebhookInfo", JSONObject(), "GET")
+            "telegram.bot.getMyCommands" -> telegram(context, "getMyCommands", JSONObject(), "GET")
+            "telegram.bot.setMyCommands" -> {
+                val commands = call.arguments.optJSONArray("commands")
+                    ?: throw IllegalArgumentException("Нужен массив commands.")
+                require(commands.length() in 1..100) { "Можно задать от 1 до 100 команд." }
+                for (i in 0 until commands.length()) {
+                    val item = commands.optJSONObject(i) ?: throw IllegalArgumentException("Команда должна быть объектом.")
+                    val command = item.optString("command")
+                    val description = item.optString("description")
+                    require(command.matches(Regex("[a-z0-9_]{1,32}"))) { "Неверное имя команды: $command" }
+                    require(description.isNotBlank() && description.length <= 256) { "Описание команды должно содержать 1–256 символов." }
+                }
+                telegram(context, "setMyCommands", JSONObject().put("commands", commands), "POST")
             }
             "telegram.bot.sendMessage" -> {
                 val chatId = call.arguments.optString("chat_id").trim()
@@ -142,6 +157,9 @@ object AgentToolRouter {
     private val ALLOWED_TOOLS = setOf(
         "telegram.bot.getMe",
         "telegram.bot.getUpdates",
+        "telegram.bot.getWebhookInfo",
+        "telegram.bot.getMyCommands",
+        "telegram.bot.setMyCommands",
         "telegram.bot.sendMessage",
         "github.getUser",
         "github.listRepos",
