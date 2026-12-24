@@ -71,7 +71,7 @@ jobs:
           text = text.replace('versionName = "1.0"', 'versionName = "2.0"')
           app.write_text(text)
           lib = project / "lib/build.gradle.kts"
-          libtext = lib.read_text().replace('abiFilters += listOf("arm64-v8a", "x86_64")', 'abiFilters += listOf("arm64-v8a")')
+          libtext = lib.read_text().replace('abiFilters += listOf("arm64-v8a", "x86_64")', 'abiFilters += listOf("armeabi-v7a", "arm64-v8a")')
           lib.write_text(libtext)
           cmake_file = project / "lib/src/main/cpp/CMakeLists.txt"
           cmake_text = cmake_file.read_text()
@@ -102,8 +102,14 @@ jobs:
           set -euo pipefail
           ASSETS="$PROJECT_DIR/app/src/main/assets/models"
           mkdir -p "$ASSETS"
-          curl -L --fail --retry 5 --retry-delay 5 -o "$ASSETS/Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf" "https://huggingface.co/tensorblock/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf?download=true"
-          test "$(stat -c%s "$ASSETS/Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf")" -gt 2500000000
+          MODEL="Qwen3-VL-2B-Instruct-abliterated-v1.Q4_K_M.gguf"
+          MMPROJ="Qwen3-VL-2B-Instruct-abliterated-v1.mmproj-Q8_0.gguf"
+          BASE="https://huggingface.co/prithivMLmods/Qwen3-VL-2B-Instruct-abliterated-v1-GGUF/resolve/main"
+          curl -L --fail --retry 5 --retry-delay 5 -o "$ASSETS/$MODEL" "$BASE/$MODEL?download=true"
+          curl -L --fail --retry 5 --retry-delay 5 -o "$ASSETS/$MMPROJ" "$BASE/$MMPROJ?download=true"
+          test "$(stat -c%s "$ASSETS/$MODEL")" -gt 1000000000
+          test "$(stat -c%s "$ASSETS/$MMPROJ")" -gt 400000000
+          echo "Model and matching Q8_0 projector downloaded and size-checked."
 
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}
