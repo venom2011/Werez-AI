@@ -43,19 +43,3 @@ jobs:
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
-, 'set(LLAMA_SRC "${CMAKE_CURRENT_LIST_DIR}/../../../../")', s)
-          if n != 1:
-              raise SystemExit(f"Expected one LLAMA_SRC declaration, found {n}")
-          p.write_text(s)
-          PY
-      - name: Build debug APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: WerezAI-debug-APK
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
