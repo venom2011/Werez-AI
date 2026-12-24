@@ -99,7 +99,7 @@ jobs:
           echo "Built single APK size: $APK_BYTES bytes"
           test "$APK_BYTES" -gt 5000000000
           unzip -t "$APK" >/dev/null
-          unzip -l "$APK" | grep -E 'assets/models/(Qwen2.5-7B-Instruct-abliterated-v2-Q2_K|Qwen2.5-VL-3B-Instruct-Q4_K_M|mmproj-Qwen2.5-VL-3B-Instruct-Q8_0)\\.gguf'
+          unzip -l "$APK" | grep -E 'assets/models/(Qwen2.5-7B-Instruct-abliterated-v2-Q2_K|Qwen2.5-VL-3B-Instruct-Q4_K_M|mmproj-Qwen2.5-VL-3B-Instruct-Q8_0)\.gguf'
       - uses: actions/upload-artifact@v4
         with:
           name: WerezAI-APK-single
