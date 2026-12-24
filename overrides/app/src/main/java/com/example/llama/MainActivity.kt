@@ -269,7 +269,7 @@ class MainActivity : AppCompatActivity() {
                     digest.update(buffer, 0, count)
                 }
             }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
             return actual.equals(expectedSha256, ignoreCase = true)
         }
 
@@ -288,7 +288,7 @@ class MainActivity : AppCompatActivity() {
             if (connection.responseCode !in 200..299) {
                 throw java.io.IOException("Сервер модели ответил: HTTP ${connection.responseCode}")
             }
-            val serverLength = connection.contentLengthLong
+            val serverLength = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
             if (serverLength > 0 && serverLength != expectedBytes) {
                 throw java.io.IOException("Неверный размер файла модели: $fileName")
             }
