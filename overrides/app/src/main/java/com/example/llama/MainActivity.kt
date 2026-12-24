@@ -36,6 +36,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
@@ -196,10 +197,10 @@ class MainActivity : AppCompatActivity() {
                         statusView.text = "Первая загрузка Qwen-VL… это может занять время"
                     }
                     val visionModel = withContext(Dispatchers.IO) {
-                        ensureDownloadedModel(VISION_MODEL_URL, VISION_MODEL_FILE, 1_500_000_000L)
+                        ensureDownloadedModel(VISION_MODEL_URL, VISION_MODEL_FILE, VISION_MODEL_BYTES, VISION_MODEL_SHA256)
                     }
                     val mmproj = withContext(Dispatchers.IO) {
-                        ensureDownloadedModel(VISION_PROJECTOR_URL, VISION_PROJECTOR_FILE, 700_000_000L)
+                        ensureDownloadedModel(VISION_PROJECTOR_URL, VISION_PROJECTOR_FILE, VISION_PROJECTOR_BYTES, VISION_PROJECTOR_SHA256)
                     }
                     imageUris.forEachIndexed { index, uri ->
                         val imageFile = withContext(Dispatchers.IO) { makeVisionImageFile(uri, index) }
@@ -253,15 +254,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun ensureDownloadedModel(url: String, fileName: String, minBytes: Long): File {
+    private fun ensureDownloadedModel(url: String, fileName: String, expectedBytes: Long, expectedSha256: String): File {
         val target = File(File(filesDir, "models"), fileName)
         target.parentFile?.mkdirs()
-        if (target.exists() && target.length() >= minBytes) return target
+
+        fun hasValidFile(file: File): Boolean {
+            if (!file.isFile || file.length() != expectedBytes) return false
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { input ->
+                val buffer = ByteArray(1024 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            return actual.equals(expectedSha256, ignoreCase = true)
+        }
+
+        if (hasValidFile(target)) return target
+        target.delete()
         val temp = File(target.parentFile, fileName + ".part")
         temp.delete()
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 30_000
-            readTimeout = 60_000
+            readTimeout = 120_000
             instanceFollowRedirects = true
             requestMethod = "GET"
         }
@@ -270,6 +288,11 @@ class MainActivity : AppCompatActivity() {
             if (connection.responseCode !in 200..299) {
                 throw java.io.IOException("Сервер модели ответил: HTTP ${connection.responseCode}")
             }
+            val serverLength = connection.contentLengthLong
+            if (serverLength > 0 && serverLength != expectedBytes) {
+                throw java.io.IOException("Неверный размер файла модели: $fileName")
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
             connection.inputStream.buffered().use { input ->
                 FileOutputStream(temp).buffered().use { output ->
                     val buffer = ByteArray(1024 * 1024)
@@ -277,18 +300,22 @@ class MainActivity : AppCompatActivity() {
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
+                        digest.update(buffer, 0, count)
                     }
                 }
+            }
+            if (temp.length() != expectedBytes) {
+                throw java.io.IOException("Загрузка не завершена: неверный размер $fileName")
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            if (!actual.equals(expectedSha256, ignoreCase = true)) {
+                throw java.io.IOException("Контрольная сумма не совпала: $fileName")
             }
         } catch (error: Exception) {
             temp.delete()
             throw error
         } finally {
             connection.disconnect()
-        }
-        if (temp.length() < minBytes) {
-            temp.delete()
-            throw java.io.IOException("Загруженный файл модели неполный: $fileName")
         }
         if (!temp.renameTo(target)) {
             temp.copyTo(target, overwrite = true)
@@ -475,6 +502,10 @@ class MainActivity : AppCompatActivity() {
         private const val VISION_MODEL_URL = "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/Qwen2.5-VL-3B-Instruct-Q4_K_M.gguf?download=true"
         private const val VISION_PROJECTOR_FILE = "mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf"
         private const val VISION_PROJECTOR_URL = "https://huggingface.co/ggml-org/Qwen2.5-VL-3B-Instruct-GGUF/resolve/main/mmproj-Qwen2.5-VL-3B-Instruct-Q8_0.gguf?download=true"
+        private const val VISION_MODEL_BYTES = 1_929_901_056L
+        private const val VISION_MODEL_SHA256 = "d02fe9b69ad8cadbbd228e387667af66612c44bed29ffc8eb1e7caf9ac486c12"
+        private const val VISION_PROJECTOR_BYTES = 844_757_728L
+        private const val VISION_PROJECTOR_SHA256 = "980c9b2f78c04e6cff93d277ada09e768394f112d75db3b4e9dea8a69f9fb904"
         private const val MIN_MODEL_BYTES = 2_500_000_000L
         private const val PREFS = "werez_ai_local"
         private const val HISTORY = "chat_history"
