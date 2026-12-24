@@ -26,6 +26,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.net.URL
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
@@ -318,9 +319,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
-        private const val MODEL_FILE = "Qwen2.5-7B-Instruct-abliterated-v2-Q3_K_S.gguf"
-        private const val MODEL_URL = "https://huggingface.co/tensorblock/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen2.5-7B-Instruct-abliterated-v2-Q3_K_S.gguf?download=true"
-        private const val MIN_MODEL_BYTES = 3_000_000_000L
+        private const val MODEL_FILE = "Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf"
+        private const val MODEL_URL = "https://huggingface.co/tensorblock/Qwen2.5-7B-Instruct-abliterated-v2-GGUF/resolve/main/Qwen2.5-7B-Instruct-abliterated-v2-Q2_K.gguf?download=true"
+        private const val MIN_MODEL_BYTES = 2_500_000_000L
         private const val PREFS = "werez_ai_local"
         private const val HISTORY = "chat_history"
         private const val LONG_MEMORY = "long_memory"
