@@ -264,7 +264,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
-            android:text="Модель: Qwen 2.5 7B Abliterated v2&#10;Режим: локальный&#10;Ответы: целиком&#10;Лимит ответа: 512 токенов"
+            android:text="Модель: Qwen3-VL 2B Abliterated Q4_K_M&#10;Проектор: Q8_0&#10;Режим: локальный&#10;Ответы: целиком&#10;Лимит ответа: 512 токенов"
             android:textColor="#F4F6FC"
             android:textSize="13sp" />
 
