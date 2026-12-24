@@ -364,8 +364,15 @@ class MainActivity : AppCompatActivity() {
                     if (imageDescriptions.isNotEmpty()) "РЕЗУЛЬТАТ АНАЛИЗА ПРИКРЕПЛЁННЫХ ФОТО:\n$imageDescriptions" else ""
                 ).filter { it.isNotBlank() }.joinToString("\n\n")
                 activeEngine.sendUserPrompt(prompt, 512).collect { token -> assistantBuffer.append(token) }
+                val generated = assistantBuffer.toString().trim()
+                val toolCall = AgentToolRouter.parse(generated)
                 withContext(Dispatchers.Main) {
-                    addMessage(assistantBuffer.toString().trim().ifEmpty { "Ответ не получен." }, false)
+                    if (toolCall != null) {
+                        addMessage("Подготовлено действие: ${AgentToolRouter.description(toolCall)}", false)
+                        dispatchAgentToolCall(toolCall)
+                    } else {
+                        addMessage(generated.ifEmpty { "Ответ не получен." }, false)
+                    }
                     refreshMemoryStatus()
                     statusView.text = "Werez AI готова · работает локально"
                 }
@@ -383,6 +390,40 @@ class MainActivity : AppCompatActivity() {
                     inputView.isEnabled = modelReady
                 }
             }
+        }
+    }
+
+    private fun dispatchAgentToolCall(call: AgentToolCall) {
+        val runAction = {
+            lifecycleScope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        AgentToolRouter.execute(applicationContext, call)
+                    }
+                    ActionJournal.record(this@MainActivity, call.name, "tool execution", "success")
+                    addMessage("Результат действия:\\n$result", false)
+                } catch (error: Exception) {
+                    ActionJournal.record(this@MainActivity, call.name, "tool execution", "failed")
+                    addMessage("Не удалось выполнить действие: ${error.message ?: "ошибка"}", false)
+                }
+            }
+        }
+        if (AgentToolRouter.requiresConfirmation(call)) {
+            AlertDialog.Builder(this)
+                .setTitle("Подтверди действие")
+                .setMessage(AgentToolRouter.description(call) + "\\n\\n" + AgentToolRouter.preview(call))
+                .setPositiveButton("Выполнить") { _, _ ->
+                    ActionJournal.record(this, call.name, "user approved", "approved")
+                    runAction()
+                }
+                .setNegativeButton("Отмена") { _, _ ->
+                    ActionJournal.record(this, call.name, "user declined", "cancelled")
+                    addMessage("Действие отменено. Ничего не отправлено.", false)
+                }
+                .setCancelable(true)
+                .show()
+        } else {
+            runAction()
         }
     }
 
@@ -768,6 +809,14 @@ class MainActivity : AppCompatActivity() {
             "учитывай распознанные объекты, надписи, расположение, действия и детали. Отвечай на вопрос пользователя " +
             "самостоятельно от имени основной модели; не говори, что пользователь должен обращаться к Qwen-VL. " +
             "Если на фото что-то неразборчиво или результат анализа неуверенный, честно укажи это и не выдумывай детали. " +
-            "Не утверждай, что выполняешь действия, если фактически их не выполнял."
+            "Не утверждай, что выполняешь действия, если фактически их не выполнял. " +
+            "Для инструментов используй только следующий протокол: если требуется реальное действие, верни JSON " +
+            "{\\"tool_call\\":{\\"name\\":\\"ИМЯ\\",\\"arguments\\":{...}}} без Markdown и без пояснений. " +
+            "Разрешённые инструменты: telegram.bot.getMe, telegram.bot.getUpdates, telegram.bot.sendMessage, " +
+            "github.getUser, github.listRepos, github.createIssue. " +
+            "Аргументы sendMessage: chat_id и text. Аргументы createIssue: repo (owner/name), title, body. " +
+            "Не выдумывай chat_id, репозитории или данные аккаунта. Для чтения используй read-инструменты; " +
+            "отправка сообщений и создание issue будут отдельно подтверждены пользователем. " +
+            "Никогда не проси и не выводи токены, пароли или коды авторизации."
     }
 }
