@@ -235,6 +235,7 @@ class MainActivity : AppCompatActivity() {
         val enabled = !prefs.getBoolean("long_memory", true)
         prefs.edit().putBoolean("long_memory", enabled).apply()
         ActionJournal.record(this, "memory.long_term", if (enabled) "Enabled" else "Disabled")
+        refreshMemoryStatus()
         Toast.makeText(this, if (enabled) "Долговременная память включена" else "Долговременная память выключена", Toast.LENGTH_SHORT).show()
     }
 
