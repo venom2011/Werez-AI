@@ -94,6 +94,12 @@ class MainActivity : AppCompatActivity() {
         settingsButton.setOnClickListener { settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         findViewById<View>(R.id.close_settings).setOnClickListener { settingsPanel.visibility = View.GONE }
         findViewById<View>(R.id.close_chat_list).setOnClickListener { chatListPanel.visibility = View.GONE }
+        findViewById<View>(R.id.telegram_setup).setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/BotFather")))
+        }
+        findViewById<View>(R.id.github_setup).setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens")))
+        }
         refreshMemoryStatus()
 
         messagesView.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
