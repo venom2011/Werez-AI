@@ -547,12 +547,27 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildMemoryContext(): String {
         val recent = messages.takeLast(12).joinToString("\n") { (if (it.isUser) "Пользователь: " else "Werez AI: ") + it.content.take(700) }
-        val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(LONG_MEMORY, "").orEmpty()
-        return "\n\nЛОКАЛЬНАЯ ПАМЯТЬ ИСТОРИИ (используй как контекст, не выдумывай факты):\n$saved\nПоследние сообщения:\n$recent"
+        val memoryEnabled = getSharedPreferences("werez_agent_settings", MODE_PRIVATE)
+            .getBoolean("long_memory", true)
+        val saved = if (memoryEnabled) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).getString(LONG_MEMORY, "").orEmpty()
+        } else {
+            ""
+        }
+        val savedContext = if (saved.isBlank()) "" else
+            "\n\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ (используй как контекст, не выдумывай факты):\n$saved"
+        return savedContext + "\n\nПОСЛЕДНИЕ СООБЩЕНИЯ ТЕКУЩЕГО ЧАТА:\n$recent"
     }
 
     private fun refreshMemoryStatus() {
-        if (::memoryView.isInitialized) memoryView.text = "Память включена\nИстория диалогов сохраняется на этом телефоне. В контекст добавляются последние 12 сообщений."
+        if (!::memoryView.isInitialized) return
+        val enabled = getSharedPreferences("werez_agent_settings", MODE_PRIVATE)
+            .getBoolean("long_memory", true)
+        memoryView.text = if (enabled) {
+            "Долговременная память включена. Сохраняются заметки из диалогов; в контекст добавляются последние 12 сообщений."
+        } else {
+            "Долговременная память выключена. Сохранённые заметки не передаются модели; последние 12 сообщений текущего чата остаются в контексте."
+        }
     }
 
     private fun addMessage(text: String, isUser: Boolean) {
