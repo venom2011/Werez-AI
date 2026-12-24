@@ -187,6 +187,9 @@ class MainActivity : AppCompatActivity() {
         if (!modelReady || generationJob?.isActive == true) return
         lifecycleScope.launch(Dispatchers.IO) {
             try {
+                activeEngine.cleanUp()
+                val modelFile = File(File(filesDir, "models"), MODEL_FILE)
+                activeEngine.loadModel(modelFile.absolutePath)
                 activeEngine.setSystemPrompt(SYSTEM_PROMPT)
                 withContext(Dispatchers.Main) {
                     messages.clear()
