@@ -93,6 +93,7 @@ class MainActivity : AppCompatActivity() {
         attachButton.setOnClickListener { filePicker.launch(arrayOf("image/*", "text/*", "application/pdf", "application/*")) }
         settingsButton.setOnClickListener { settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
         findViewById<View>(R.id.close_settings).setOnClickListener { settingsPanel.visibility = View.GONE }
+        findViewById<View>(R.id.close_chat_list).setOnClickListener { chatListPanel.visibility = View.GONE }
         refreshMemoryStatus()
 
         messagesView.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
@@ -483,7 +484,7 @@ class MainActivity : AppCompatActivity() {
         activeChatId = current.getString("id")
         current.put("messages", currentMessagesJson())
         val firstUser = messages.firstOrNull { it.isUser }?.content.orEmpty().trim()
-        current.put("title", firstUser.replace("\\n", " ").take(36).ifBlank { "Новый чат" })
+        current.put("title", firstUser.replace("\n", " ").take(36).ifBlank { "Новый чат" })
         current.put("updated", System.currentTimeMillis())
         val updated = JSONArray()
         var found = false
@@ -501,7 +502,7 @@ class MainActivity : AppCompatActivity() {
         sorted.take(100).forEach { limited.put(it) }
         prefs.edit().putString(CHATS, limited.toString())
             .putString(ACTIVE_CHAT, activeChatId)
-            .putString(LONG_MEMORY, messages.filter { it.isUser }.takeLast(30).joinToString("\\n") { it.content.take(300) })
+            .putString(LONG_MEMORY, messages.filter { it.isUser }.takeLast(30).joinToString("\n") { it.content.take(300) })
             .apply()
         if (::chatListItems.isInitialized) refreshChatList()
     }
